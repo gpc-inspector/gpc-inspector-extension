@@ -344,7 +344,11 @@ const POPUP_IDS = [
   "tab-requests-count",
 ];
 
+/** The step renderPopup is in, so a popup that times out says where. */
+let popupStep = "";
+
 async function renderPopup(tabId, host) {
+  popupStep = "opening a tab";
   const { targetId } = await send("Target.createTarget", { url: "about:blank", background: true });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   try {
@@ -357,7 +361,9 @@ async function renderPopup(tabId, host) {
     // moves the count in between (retailer-k.example, 2026-09-30: popup 59, capture 64 a few seconds
     // later). The report judges the popup against this range, not against the capture.
     const badge = () => sw(async (id) => (await globalThis.gpcFindings(id)).badgeCount, tabId).catch(() => null);
+    popupStep = "reading the badge";
     const workerBadgeBefore = await badge();
+    popupStep = "loading the popup";
     const loaded = once(sessionId, "Page.loadEventFired", popupTimeoutMs);
     await send("Page.navigate", { url: `chrome-extension://${extId}/popup.html?t=${tabId}` }, sessionId);
     await loaded;
@@ -367,6 +373,7 @@ async function renderPopup(tabId, host) {
       return r.result.value;
     };
     // Wait for the popup's one read to land.
+    popupStep = "waiting for the popup's read";
     const deadline = Date.now() + popupTimeoutMs;
     let fields = {};
     while (Date.now() < deadline) {
@@ -390,7 +397,9 @@ async function renderPopup(tabId, host) {
       return out;
     });
     popup.workerBadgeBefore = workerBadgeBefore;
+    popupStep = "reading the badge again";
     popup.workerBadgeAfter = await badge();
+    popupStep = "capturing the popup";
     const metrics = await send("Page.getLayoutMetrics", {}, sessionId);
     const height = Math.min(Math.ceil(metrics.cssContentSize?.height ?? 900), 6000);
     const shot = await send(
@@ -404,6 +413,7 @@ async function renderPopup(tabId, host) {
   } finally {
     // Bounded: on a small Windows machine the browser can leave this call unanswered after
     // the popup has been read and saved, and the site's popup would then count as failed.
+    popupStep = "closing the popup's tab";
     await withTimeout(send("Target.closeTarget", { targetId }), 5000, "closing the popup's tab").catch(() => {});
   }
 }
@@ -512,7 +522,9 @@ async function runSite(site, index) {
     // is what a user's popup does, and the dump after it then carries the answer.
     let popup = null;
     try {
-      popup = await withTimeout(renderPopup(tabId, site.host), popupTimeoutMs + 15000, "popup");
+      popup = await withTimeout(renderPopup(tabId, site.host), popupTimeoutMs + 15000, "popup").catch((e) => {
+        throw new Error(`${e.message} (${popupStep})`);
+      });
     } catch (e) {
       console.log(`${label}: popup failed: ${e.message}`);
     }
