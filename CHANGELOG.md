@@ -7,6 +7,13 @@ and its GitHub release carries the same notes.
 
 ## Unreleased
 
+### Changed
+
+- The published-file check no longer requests `/.well-known/gpc.json` from Edge's Add-ons
+  store, as it already did not from the Chrome Web Store. The popup shows a store's pages as
+  ones it cannot inspect, so a reading there is never shown.
+  ([#90](https://github.com/gpc-inspector/gpc-inspector-extension/pull/90))
+
 ## 1.2.0 (2026-11-11)
 
 ### Changed

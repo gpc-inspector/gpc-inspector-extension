@@ -153,13 +153,20 @@ export function asCached(entry: WellKnownGpc, now: number = Date.now()): WellKno
 }
 
 /**
- * Hosts Chrome keeps every extension out of, whatever host_permissions say. The Web Store
- * is the one a user actually lands on: a probe there fails with a CORS error that Chrome
- * logs against the extension, and there is nothing to learn from it.
+ * The extension stores' hosts, which the published-file check never probes. The browser
+ * keeps every extension out of its store's pages, whatever host_permissions say, so the
+ * popup shows those pages as ones it cannot inspect and has no use for a reading. Chrome
+ * also refuses the request to its Web Store, with a CORS error it logs against the
+ * extension. Edge lets the request to its Add-ons store through, and the store answers
+ * with an HTML page, which would only cost a request.
  */
-const RESTRICTED_HOSTS: ReadonlySet<string> = new Set(["chromewebstore.google.com", "chrome.google.com"]);
+const RESTRICTED_HOSTS: ReadonlySet<string> = new Set([
+  "chromewebstore.google.com",
+  "chrome.google.com",
+  "microsoftedge.microsoft.com",
+]);
 
-/** Origin of a URL, or null when it will not parse or Chrome would refuse the request. */
+/** Origin of a URL, or null when it will not parse or is an extension store's. */
 export function originOf(url: string): string | null {
   try {
     const u = new URL(url);
