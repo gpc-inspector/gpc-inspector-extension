@@ -284,7 +284,15 @@ async function attachWorker() {
       on(sessionId, "Target.detachedFromTarget", () => {
         if (swSession === sessionId) swSession = null;
       });
-      return;
+      // The target can appear before the worker's script has run: for about 2 s on a slow
+      // machine a call into it finds no `chrome` ("chrome is not defined"). Wait for it.
+      for (let k = 0; k < 40; k++) {
+        if (gen !== browserGen) throw new Error("the browser was replaced");
+        const r = await send("Runtime.evaluate", { expression: "typeof chrome === 'object' && !!chrome.runtime?.id", returnByValue: true }, sessionId).catch(() => null);
+        if (r?.result?.value === true) return;
+        await sleep(250);
+      }
+      throw new Error("the extension's service worker never became ready");
     }
     await sleep(250);
   }
@@ -394,7 +402,9 @@ async function renderPopup(tabId, host) {
     await writeFile(join(outDir, `${host}.popup.txt`), popup.overviewText + "\n");
     return popup;
   } finally {
-    await send("Target.closeTarget", { targetId }).catch(() => {});
+    // Bounded: on a small Windows machine the browser can leave this call unanswered after
+    // the popup has been read and saved, and the site's popup would then count as failed.
+    await withTimeout(send("Target.closeTarget", { targetId }), 5000, "closing the popup's tab").catch(() => {});
   }
 }
 
