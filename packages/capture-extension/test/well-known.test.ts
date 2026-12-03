@@ -51,11 +51,15 @@ describe("originOf", () => {
     expect(originOf("not a url")).toBeNull();
   });
 
-  it("refuses hosts Chrome keeps extensions out of", () => {
+  it("refuses the extension stores' hosts", () => {
     // A Web Store probe fails with a CORS error that Chrome logs against the extension.
     expect(originOf("https://chromewebstore.google.com/detail/x/abcdef")).toBeNull();
     expect(originOf("https://chrome.google.com/webstore/detail/x/abcdef")).toBeNull();
     expect(originOf("https://www.google.com/")).toBe("https://www.google.com");
+    // Edge's Add-ons store answers with an HTML page; the popup never shows the reading.
+    expect(originOf("https://microsoftedge.microsoft.com/addons/Microsoft-Edge-Extensions-Home")).toBeNull();
+    expect(originOf("https://microsoftedge.microsoft.com/addons/detail/x/abcdefghijklmnopabcdefghijklmnop")).toBeNull();
+    expect(originOf("https://www.microsoft.com/")).toBe("https://www.microsoft.com");
   });
 });
 
@@ -252,6 +256,11 @@ describe("sameSiteRedirect", () => {
     expect(sameSiteRedirect("https://a.github.io/a", "https://b.github.io/a")).toBe(false);
     expect(sameSiteRedirect("https://example.com/a", "ftp://example.com/a")).toBe(false);
     expect(sameSiteRedirect("https://example.com/a", "not a url")).toBe(false);
+  });
+
+  it("refuses a redirect onto an extension store, even within its registrable domain", () => {
+    expect(sameSiteRedirect("https://www.microsoft.com/.well-known/gpc.json", "https://microsoftedge.microsoft.com/addons")).toBe(false);
+    expect(sameSiteRedirect("https://www.google.com/.well-known/gpc.json", "https://chromewebstore.google.com/")).toBe(false);
   });
 });
 
