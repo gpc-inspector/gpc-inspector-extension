@@ -284,7 +284,15 @@ async function attachWorker() {
       on(sessionId, "Target.detachedFromTarget", () => {
         if (swSession === sessionId) swSession = null;
       });
-      return;
+      // The target can appear before the worker's script has run: for about 2 s on a slow
+      // machine a call into it finds no `chrome` ("chrome is not defined"). Wait for it.
+      for (let k = 0; k < 40; k++) {
+        if (gen !== browserGen) throw new Error("the browser was replaced");
+        const r = await send("Runtime.evaluate", { expression: "typeof chrome === 'object' && !!chrome.runtime?.id", returnByValue: true }, sessionId).catch(() => null);
+        if (r?.result?.value === true) return;
+        await sleep(250);
+      }
+      throw new Error("the extension's service worker never became ready");
     }
     await sleep(250);
   }
@@ -336,7 +344,11 @@ const POPUP_IDS = [
   "tab-requests-count",
 ];
 
+/** The step renderPopup is in, so a popup that times out says where. */
+let popupStep = "";
+
 async function renderPopup(tabId, host) {
+  popupStep = "opening a tab";
   const { targetId } = await send("Target.createTarget", { url: "about:blank", background: true });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   try {
@@ -349,7 +361,9 @@ async function renderPopup(tabId, host) {
     // moves the count in between (retailer-k.example, 2026-09-30: popup 59, capture 64 a few seconds
     // later). The report judges the popup against this range, not against the capture.
     const badge = () => sw(async (id) => (await globalThis.gpcFindings(id)).badgeCount, tabId).catch(() => null);
+    popupStep = "reading the badge";
     const workerBadgeBefore = await badge();
+    popupStep = "loading the popup";
     const loaded = once(sessionId, "Page.loadEventFired", popupTimeoutMs);
     await send("Page.navigate", { url: `chrome-extension://${extId}/popup.html?t=${tabId}` }, sessionId);
     await loaded;
@@ -359,6 +373,7 @@ async function renderPopup(tabId, host) {
       return r.result.value;
     };
     // Wait for the popup's one read to land.
+    popupStep = "waiting for the popup's read";
     const deadline = Date.now() + popupTimeoutMs;
     let fields = {};
     while (Date.now() < deadline) {
@@ -382,18 +397,34 @@ async function renderPopup(tabId, host) {
       return out;
     });
     popup.workerBadgeBefore = workerBadgeBefore;
+    popupStep = "reading the badge again";
     popup.workerBadgeAfter = await badge();
-    const metrics = await send("Page.getLayoutMetrics", {}, sessionId);
-    const height = Math.min(Math.ceil(metrics.cssContentSize?.height ?? 900), 6000);
-    const shot = await send(
-      "Page.captureScreenshot",
-      { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width: 420, height, scale: 1 } },
-      sessionId,
-    );
-    await writeFile(join(outDir, `${host}.popup.png`), Buffer.from(shot.data, "base64"));
     await writeFile(join(outDir, `${host}.popup.txt`), popup.overviewText + "\n");
+    // The image is a convenience: what the popup said is read above. On a small Windows
+    // machine capturing a background tab beyond its viewport took longer than the popup's
+    // whole allowance, so the capture has its own limit and a slow one loses only the image.
+    popupStep = "capturing the popup";
+    try {
+      await withTimeout(
+        (async () => {
+          const metrics = await send("Page.getLayoutMetrics", {}, sessionId);
+          const height = Math.min(Math.ceil(metrics.cssContentSize?.height ?? 900), 6000);
+          const shot = await send(
+            "Page.captureScreenshot",
+            { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width: 420, height, scale: 1 } },
+            sessionId,
+          );
+          await writeFile(join(outDir, `${host}.popup.png`), Buffer.from(shot.data, "base64"));
+        })(),
+        10000,
+        "capturing the popup",
+      );
+    } catch (e) {
+      console.log(`${host}: popup image not saved: ${e.message}`);
+    }
     return popup;
   } finally {
+    popupStep = "closing the popup's tab";
     await send("Target.closeTarget", { targetId }).catch(() => {});
   }
 }
@@ -502,7 +533,9 @@ async function runSite(site, index) {
     // is what a user's popup does, and the dump after it then carries the answer.
     let popup = null;
     try {
-      popup = await withTimeout(renderPopup(tabId, site.host), popupTimeoutMs + 15000, "popup");
+      popup = await withTimeout(renderPopup(tabId, site.host), popupTimeoutMs + 15000, "popup").catch((e) => {
+        throw new Error(`${e.message} (${popupStep})`);
+      });
     } catch (e) {
       console.log(`${label}: popup failed: ${e.message}`);
     }
@@ -603,6 +636,22 @@ async function startBrowser() {
         STARTUP_DEADLINE_MS,
         "the extension's worker",
       );
+      // The header is a request rule the worker installs after it starts. A first site opened
+      // before it is in place loads without the header, which the popup reports as a load the
+      // signal had not reached yet; the sweep measures the sites, not that moment.
+      const ruleIn = await withTimeout(
+        sw(async () => {
+          for (let k = 0; k < 40; k++) {
+            if ((await chrome.declarativeNetRequest.getDynamicRules()).length > 0) return true;
+            await new Promise((r) => setTimeout(r, 250));
+          }
+          return false;
+        }),
+        STARTUP_DEADLINE_MS,
+        "the header rule",
+      );
+      if (!ruleIn) console.log("The header rule was not installed within 10 s");
+      await sleep(2000);
       return;
     } catch (e) {
       if (attempt >= STARTUP_ATTEMPTS) throw e;
