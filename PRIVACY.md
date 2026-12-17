@@ -2,7 +2,7 @@
 
 GPC Inspector is a browser extension that shows what a site did with your Global Privacy
 Control (GPC) signal. This page says what it reads, where that stays, and what can leave
-your device. It covers version 1.0.0 and was last changed on 2026-10-08.
+your device. It covers version 1.2.0 and was last changed on 2026-12-01.
 
 ## In short
 
@@ -17,18 +17,18 @@ To show what a page did with the signal, the extension reads, on each page you v
 
 - **The addresses of the page and of the requests it makes, and their headers**, including
   `Sec-GPC` and `Set-Cookie`, so it can show whether each request carried the signal and
-  which cookies its response set. The Chrome Web Store's disclosure calls this "Web history" and
-  "User activity".
+  which cookies its response set. A store listing's data disclosure calls this "Web history"
+  and "User activity".
 - **Cookies**: their names, domains and attributes, from responses and from scripts that
   write them. A cookie's value is held in memory while the page is open. Each counted cookie
   is looked up once in the browser's cookie jar, by its name and domain, to confirm the
   browser stored it; the value read is compared with the one the page wrote and then
   discarded. When a script removes a cookie, the extension checks, inside the page, whether
   a cookie of that name was there, and keeps only the yes or no. The extension never lists
-  a site's cookies. Because some cookies sign you in,
-  the Chrome Web Store's disclosure calls this "Authentication information".
+  a site's cookies. Because some cookies sign you in, a store listing's data disclosure calls
+  this "Authentication information".
 - **Page text**, scanned only for a notice confirming that the site processed the signal.
-  The Chrome Web Store's disclosure calls this "Website content". Turning the check off in
+  A store listing's data disclosure calls this "Website content". Turning the check off in
   Settings stops the scan: the page's text is then not read.
 - **What the page reports about your choice**: its Global Privacy Platform (GPP), US Privacy
   and Transparency & Consent Framework (TCF) strings, Google Consent Mode's state, and which
