@@ -21,6 +21,7 @@ and its GitHub release carries the same notes.
   privacy-string parameter that is not a valid string, in the summary, which is now made
   from the masked record and shows `[redacted]` in its place; and every cookie value after
   the first in a `Set-Cookie` header that holds one cookie to a line.
+  ([#99](https://github.com/gpc-inspector/gpc-inspector-extension/pull/99))
 
 ## 1.2.0 (2026-11-11)
 
