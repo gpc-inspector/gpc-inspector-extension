@@ -162,6 +162,7 @@ packages/schema/src/tag-managers.ts
 packages/schema/src/version.ts
 packages/schema/test/canonicalize.test.ts
 packages/schema/test/hash.test.ts
+packages/schema/test/redact-planted.test.ts
 packages/schema/test/redact.test.ts
 packages/schema/test/script-insertion.test.ts
 packages/schema/test/signal.test.ts

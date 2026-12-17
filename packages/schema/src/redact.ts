@@ -10,17 +10,19 @@
  *
  * What it masks, and why each item is in the list:
  *
- *   - Cookie values, wherever a value sits: `setCookies[].value`, the raw `Set-Cookie`
- *     response header, and the `Cookie` request header. A session cookie's value IS the
- *     session; nothing the engine concludes depends on it (LIMITATIONS: values are never
- *     the basis of a finding).
+ *   - Cookie values, wherever a value sits: `setCookies[].value`, every line of the raw
+ *     `Set-Cookie` response header, and the `Cookie` request header. A session cookie's
+ *     value IS the session; nothing the engine concludes depends on it (LIMITATIONS: values
+ *     are never the basis of a finding).
  *   - `Authorization` and `Proxy-Authorization` request headers, for the same reason.
  *   - The query and fragment of a header that holds a URL: `Referer` on a request,
  *     `Location` on a redirect.
  *   - Query strings and fragments on every request, frame and script URL, the kept
- *     cookie-setting records (1.27.0) included. Identifiers and tokens travel there, and
- *     the engine classifies a URL by its host. The one exception
- *     is a tag-manager loader's `id=`, kept because the container id is the point of the
+ *     cookie-setting records (1.27.0) and the insertion records' keys included, and on the
+ *     address the site's published GPC file was served from, which a same-site redirect
+ *     can give a query. Identifiers and tokens travel there, and the engine classifies a
+ *     URL by its host. The one exception is a tag-manager loader's `id=`, kept because the
+ *     container id is the point of the
  *     URL and the provenance rules resolve by it. The exception is checked, not assumed:
  *     `containerIdentity` gives the same answer before and after. Container frame URLs
  *     count as frame URLs wherever they sit, including the keys of the per-container read
@@ -110,16 +112,30 @@ function redactUrls(urls: readonly string[]): string[] {
 }
 
 /**
- * A `Set-Cookie` header with its value masked and its attributes kept: the name and the
- * attributes are what the record is about, the value is what must not leave.
+ * One cookie of a `Set-Cookie` header with its value masked and its attributes kept: the
+ * name and the attributes are what the record is about, the value is what must not leave.
  */
-function redactSetCookieValue(header: string): string {
-  const semi = header.indexOf(";");
-  const pair = semi < 0 ? header : header.slice(0, semi);
-  const attrs = semi < 0 ? "" : header.slice(semi);
+function redactSetCookieLine(line: string): string {
+  if (line.trim() === "") return line;
+  const semi = line.indexOf(";");
+  const pair = semi < 0 ? line : line.slice(0, semi);
+  const attrs = semi < 0 ? "" : line.slice(semi);
   const eq = pair.indexOf("=");
   if (eq < 0) return `${REDACTED}${attrs}`;
   return `${pair.slice(0, eq)}=${REDACTED}${attrs}`;
+}
+
+/**
+ * A `Set-Cookie` header value with every cookie's value masked. A browser can report
+ * several headers as one value, a cookie to a line (Firefox's webRequest does), and
+ * capture reads each line as a cookie, so each line is masked and the line breaks are kept
+ * as they were. Never split on a comma: an `Expires` date holds one.
+ */
+function redactSetCookieValue(header: string): string {
+  return header
+    .split(/(\r?\n)/)
+    .map((part, i) => (i % 2 === 1 ? part : redactSetCookieLine(part)))
+    .join("");
 }
 
 /**
@@ -185,6 +201,8 @@ function redactLoader(l: ScriptInsertionLoader): ScriptInsertionLoader {
   const out: ScriptInsertionLoader = {
     ...l,
     insertedBy: redactUrls(l.insertedBy),
+    // A record's key, mapped as the key itself is, so it still names that record.
+    currentScriptKey: l.currentScriptKey === null ? null : redactUrl(l.currentScriptKey),
     containerUrls: redactUrls(l.containerUrls),
   };
   if (l.wrapperFrames !== undefined) {
@@ -193,8 +211,13 @@ function redactLoader(l: ScriptInsertionLoader): ScriptInsertionLoader {
   return out;
 }
 
+/**
+ * Capture builds the key without a query (a container's `id=` kept) and an inline script's
+ * key with none, so mapping it changes nothing capture wrote. It runs anyway, so the rule
+ * holds by this file, as it does for the kept cookie records.
+ */
 function redactInsertion(s: ScriptInsertion): ScriptInsertion {
-  return { ...s, url: redactUrl(s.url), loaders: s.loaders.map(redactLoader) };
+  return { ...s, key: redactUrl(s.key), url: redactUrl(s.url), loaders: s.loaders.map(redactLoader) };
 }
 
 function redactConsentCall(c: ConsentApiCall): ConsentApiCall {
@@ -280,6 +303,8 @@ export function redact(obs: ObservationSet): ObservationSet {
     gpp: obs.gpp === null ? null : redactInvalidWire(obs.gpp),
     usPrivacy: obs.usPrivacy === null ? null : redactInvalidWire(obs.usPrivacy),
     context: { ...obs.context, finalUrl: redactUrl(obs.context.finalUrl) },
+    // The address the file was served from. The engine reads present, gpc and fresh.
+    wellKnown: obs.wellKnown === null ? null : { ...obs.wellKnown, url: redactUrl(obs.wellKnown.url) },
     signal: redactSignal(obs.signal),
     gtm: redactGtm(obs.gtm),
     network: obs.network.map(redactNetwork),

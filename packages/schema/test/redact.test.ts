@@ -429,4 +429,115 @@ describe("redact", () => {
     expect(canonicalize(o)).toBe(before);
     expect(canonicalize(redact(once))).toBe(canonicalize(once));
   });
+
+  it("strips the query from the published file's address and keeps every field a finding reads", () => {
+    // After a same-site redirect the address is wherever the file was served from, query
+    // included. The declared-honor rule reads present, gpc and fresh, never the address.
+    const file = {
+      url: `https://www.example.com/privacy/gpc.json?session=${QUERY_TOKEN}#top`,
+      present: true,
+      gpc: true,
+      lastUpdate: "2026-01-14",
+      observedAtMs: 1,
+      fresh: true,
+      reason: null,
+    };
+    const r = redact({ ...observations(), wellKnown: file });
+    expect(r.wellKnown).toEqual({ ...file, url: "https://www.example.com/privacy/gpc.json" });
+    expect(canonicalize(r)).not.toContain(QUERY_TOKEN);
+    expect(redact({ ...observations(), wellKnown: null }).wellKnown).toBeNull();
+  });
+
+  it("strips an insertion record's key and the current script key as it strips its URL", () => {
+    // Capture builds both without a query. The pass holds the rule anyway, as it does for
+    // the kept cookie records, and maps both the same way so a key still finds its record.
+    const o = observations();
+    const key = `https://cdn.vendor.example/tag.js?cb=${QUERY_TOKEN}`;
+    const ins = insertion();
+    const planted: ScriptInsertion = { ...ins, key, loaders: [{ ...ins.loaders[0]!, currentScriptKey: key }] };
+    const r = redact({ ...o, scriptInsertions: [planted], requestInitiators: [planted] });
+    for (const s of [r.scriptInsertions![0]!, r.requestInitiators![0]!]) {
+      expect(s.key).toBe("https://cdn.vendor.example/tag.js");
+      expect(s.loaders[0]!.currentScriptKey).toBe(s.key);
+    }
+    // A key capture made is left as it was: no query, or a container's id, or an inline key.
+    for (const k of ["https://cdn.vendor.example/tag.js", GTM_A, "inline:k3x9:1"]) {
+      expect(redact({ ...o, scriptInsertions: [{ ...ins, key: k }] }).scriptInsertions![0]!.key).toBe(k);
+    }
+  });
+});
+
+describe("a Set-Cookie header holding several cookies, one to a line", () => {
+  // Firefox's webRequest reports repeated Set-Cookie headers as one value with a newline
+  // between them, and capture reads each line as a cookie (parseSetCookieHeaders). Every
+  // line is masked. A comma never separates cookies here: an Expires date holds one.
+  const ONE = "sess_line1_7a3f";
+  const TWO = "sess_line2_8b4e";
+  const THREE = "sess_line3_9c5d";
+
+  async function maskedBundle(header: string): Promise<{ header: string; canonical: string }> {
+    const o = observations();
+    const net = network({
+      responseHeaders: [{ name: "Set-Cookie", nameLower: "set-cookie", value: header }],
+    });
+    const observationsOut = redact({ ...o, network: [net] });
+    const bundle = await sealBundle({
+      schemaVersion: SCHEMA_VERSION,
+      scanId: "00000000-0000-0000-0000-000000000000",
+      createdAt: "2026-09-16T00:00:00.000Z",
+      provenance: {
+        schemaVersion: SCHEMA_VERSION,
+        ruleSetVersion: "1.0.0",
+        ruleSetHash: "",
+        listSource: "disconnect",
+        listVersion: "2026-09-01",
+        listHash: "",
+      },
+      redacted: "redacted",
+      observations: observationsOut,
+      findings: [],
+    });
+    return { header: observationsOut.network[0]!.responseHeaders![0]!.value, canonical: canonicalize(bundle) };
+  }
+
+  const cases: readonly { name: string; header: string; masked: string }[] = [
+    { name: "LF, no attributes", header: `a=${ONE}\nb=${TWO}`, masked: `a=${REDACTED}\nb=${REDACTED}` },
+    {
+      name: "LF, with attributes",
+      header: `a=${ONE}; Path=/\nb=${TWO}; Path=/; Secure; SameSite=None`,
+      masked: `a=${REDACTED}; Path=/\nb=${REDACTED}; Path=/; Secure; SameSite=None`,
+    },
+    {
+      name: "CRLF, with and without attributes",
+      header: `a=${ONE}; Path=/\r\nb=${TWO}`,
+      masked: `a=${REDACTED}; Path=/\r\nb=${REDACTED}`,
+    },
+    {
+      name: "three lines",
+      header: `a=${ONE}; Path=/\nb=${TWO}\r\nc=${THREE}; HttpOnly`,
+      masked: `a=${REDACTED}; Path=/\nb=${REDACTED}\r\nc=${REDACTED}; HttpOnly`,
+    },
+    { name: "a trailing newline", header: `a=${ONE}; Path=/\nb=${TWO}\n`, masked: `a=${REDACTED}; Path=/\nb=${REDACTED}\n` },
+    { name: "an empty line between", header: `a=${ONE}\n\nb=${TWO}`, masked: `a=${REDACTED}\n\nb=${REDACTED}` },
+    {
+      name: "an Expires date with a comma",
+      header: `a=${ONE}; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Path=/\nb=${TWO}; Expires=Thu, 22 Oct 2026 07:28:00 GMT`,
+      masked: `a=${REDACTED}; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Path=/\nb=${REDACTED}; Expires=Thu, 22 Oct 2026 07:28:00 GMT`,
+    },
+  ];
+
+  for (const c of cases) {
+    it(`masks every line and keeps the separators: ${c.name}`, async () => {
+      // Not vacuous: the header holds the values before the pass.
+      expect(c.header).toContain(TWO);
+      const out = await maskedBundle(c.header);
+      expect(out.header).toBe(c.masked);
+      for (const v of [ONE, TWO, THREE]) expect(out.canonical).not.toContain(v);
+    });
+  }
+
+  it("masks a single line with an Expires date as before, without splitting on its comma", async () => {
+    const out = await maskedBundle(`a=${ONE}; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Path=/`);
+    expect(out.header).toBe(`a=${REDACTED}; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Path=/`);
+  });
 });

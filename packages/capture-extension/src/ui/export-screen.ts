@@ -56,7 +56,10 @@ export function openPendingExport(obs: ObservationSet, newId: () => string = () 
 /** How a file is made: popup.ts passes its sealer and the summary of its view. */
 export interface ExportMakers {
   seal(obs: ObservationSet, masked: boolean): Promise<EvidenceBundle>;
-  /** The summary of the record, given the masked bundle whose hash its footer names. */
+  /**
+   * The summary of a record, given the masked bundle whose hash its footer names. The record
+   * passed is that bundle's own, masked.
+   */
   summary(obs: ObservationSet, maskedBundle: EvidenceBundle): string;
 }
 
@@ -74,9 +77,10 @@ export async function exportFile(
   // Masked unless this is the one button that says it holds values.
   const bundle = await makers.seal(pending.obs, file !== "record-with-values");
   if (file === "summary") {
+    // Made from the masked record, so it holds nothing the masked log does not.
     return {
       name: evidenceFileName(bundle, "summary"),
-      text: makers.summary(pending.obs, bundle),
+      text: makers.summary(bundle.observations, bundle),
       type: "text/markdown",
     };
   }
