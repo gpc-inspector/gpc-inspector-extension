@@ -116,6 +116,72 @@ beforeAll(async () => {
   fake.reset();
 }, COLD_IMPORT_BUDGET_MS);
 
+/** How long a tab's queued changes wait to be written: FLUSH_MS in state.ts, which does not export it. */
+const FLUSH_MS = 120;
+
+/**
+ * How long a wait for session storage may take before it fails: under every test's own
+ * timeout (5 seconds by default), so a wait that never ends fails with what it waited for. A
+ * jar check's answer is written about 1,250 ms after the write it checks.
+ */
+const STORE_WAIT_MS = 3_000;
+
+/**
+ * Wait until `ready` holds for session storage, then until nothing has been written to it for
+ * longer than a flush, so a write the change set off has landed too.
+ *
+ * A test waits for what the store holds, never for a fixed time. A jar check runs
+ * CHECK_DELAY_MS (jar-check.ts) after the write it checks, and its answer is written a flush
+ * later, later still on a busy machine. A sleep sized to that lets the answer land after the
+ * test has moved on, under a quota or a failure the test set for another write.
+ */
+async function storeSettles(what: string, ready: (store: Record<string, unknown>) => boolean): Promise<void> {
+  const deadline = Date.now() + STORE_WAIT_MS;
+  let seen = fake.rawSessionStore();
+  let quietSince = Date.now();
+  for (;;) {
+    const now = fake.rawSessionStore();
+    if (!sameValues(seen, now)) {
+      seen = now;
+      quietSince = Date.now();
+    }
+    if (Date.now() - quietSince > FLUSH_MS && ready(fake.sessionStore())) return;
+    if (Date.now() > deadline) throw new Error(`session storage did not settle on ${what} within ${STORE_WAIT_MS} ms`);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+/**
+ * Whether two reads of session storage hold the same keys and values. The fake stores a copy
+ * of each value written, so a write replaces the value even when it writes the same content.
+ */
+function sameValues(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => k in b && a[k] === b[k]);
+}
+
+/** The lists of a tab's cookie ledger (cookie-events.ts) that say which jar checks wait. */
+interface StoredLedger {
+  pending?: string[];
+  removing?: Record<string, unknown>;
+  landed?: string[];
+}
+
+/**
+ * Wait until a tab's jar checks have answered and the answers are stored: in the tab's stored
+ * ledger, no key waits for its first check (`pending`) or for a removal's answer
+ * (`removing`), and `also` holds.
+ *
+ * Neither list holds a key a reader was already shown, or a removal a later set replaced. A
+ * test that waits for the answer to one of those passes `also`, for what that answer stores.
+ */
+function jarAnswered(tabId: number, also: (ledger: StoredLedger) => boolean = () => true): Promise<void> {
+  return storeSettles(`the jar answers of tab ${tabId}`, (store) => {
+    const ledger = (store[`tab:${tabId}`] as { cookieLedger?: StoredLedger } | undefined)?.cookieLedger;
+    return ledger !== undefined && (ledger.pending ?? []).length === 0 && Object.keys(ledger.removing ?? {}).length === 0 && also(ledger);
+  });
+}
+
 describe("popup messages reach the worker", () => {
   beforeEach(async () => {
     await loadWorker();
@@ -1834,7 +1900,7 @@ describe("session storage stays within budget, and says so when it cannot", () =
     await fake.fireHeadersReceived({ tabId: 99, requestId: "o1", url: PX, statusCode: 200, responseHeaders: [{ name: "Set-Cookie", value: "IDE=1; Domain=.doubleclick.net; Path=/" }] });
     await fake.sendFromTab(7, uspCall(1000));
     fake.seedSession({ "wk:https://kept.example": { small: true } });
-    await new Promise((r) => setTimeout(r, 1_300));
+    await jarAnswered(99);
     const before = fake.sessionStore();
     expect(typeof before["cookies:99:0"]).toBe("string");
     fake.setSessionQuota(fake.sessionBytes() - Math.floor((before["cookies:99:0"] as string).length / 2));
@@ -1867,7 +1933,7 @@ describe("session storage stays within budget, and says so when it cannot", () =
     await keptOn99();
     await fake.sendFromTab(7, uspCall(1000));
     fake.seedSession({ "tab:55": { small: true } });
-    await new Promise((r) => setTimeout(r, 1_300));
+    await jarAnswered(99);
     const before = fake.sessionStore();
     fake.setSessionQuota(JSON.stringify(before).length - Math.floor((before["cookies:99:0"] as string).length / 2));
     const reads = fake.sessionFullReadCount();
@@ -1891,7 +1957,7 @@ describe("session storage stays within budget, and says so when it cannot", () =
     await keptOn99();
     await fake.sendFromTab(7, uspCall(1000));
     fake.seedSession({ "wk:https://kept.example": { small: true } });
-    await new Promise((r) => setTimeout(r, 1_300));
+    await jarAnswered(99);
     fake.failSessionWrites("Extension context invalidated.");
     await fake.sendFromTab(7, { type: "signal-read", count: 5 });
     await settle();
@@ -1914,7 +1980,7 @@ describe("session storage stays within budget, and says so when it cannot", () =
     fake.setOpenTabs([98, 99]);
     fake.seedSession({ "tab:98": { topSite: "big.example", bulk: "x".repeat(8_500_000) } });
     await keptOn99();
-    await new Promise((r) => setTimeout(r, 1_300));
+    await jarAnswered(99);
 
     expect((JSON.parse(fake.sessionStore()["cookies:99:0"] as string) as { id: string }[]).map((k) => k.id)).toEqual(["o1"]);
     const obs = (await fake.sendFromPopup({ type: "get-observations", tabId: 99 })) as { keptCookieResponsesIncomplete?: true };
@@ -2162,15 +2228,19 @@ describe("cookie writes that set nothing are not counted", () => {
     expect((await shownKeys(37))).toEqual([key]);
     // Said to be removed once the jar is found not to hold it.
     expect(after?.tallies.cookieDetails?.[key]?.removedAfterMs).toBeUndefined();
-    await new Promise((r) => setTimeout(r, 1_300));
+    await jarAnswered(37);
     const checked = fake.sessionStore()["tab:37"] as typeof after;
     expect(checked?.tallies.cookieDetails?.[key]?.removedAfterMs).toBe(3_000);
     expect(allKeys(checked)).toEqual([key]);
   });
 
-  /** A key's removedAfterMs as stored, a jar check after the last write. */
+  /**
+   * A key's removedAfterMs as stored, once the jar has answered for its writes. A removal that a
+   * later set replaced waits on no list, so the key is also to be found in the jar: each test
+   * here puts the cookie there before the first check.
+   */
   const removedAfter = async (tabId: number, key: string) => {
-    await new Promise((r) => setTimeout(r, 1_300));
+    await jarAnswered(tabId, (ledger) => ledger.landed?.includes(key) === true);
     const s = fake.sessionStore()[`tab:${tabId}`] as { tallies: { cookieDetails?: Record<string, { removedAfterMs?: number }> } } | undefined;
     return s?.tallies.cookieDetails?.[key]?.removedAfterMs;
   };
@@ -2221,7 +2291,7 @@ describe("cookie writes that set nothing are not counted", () => {
     await fake.sendFromTab(38, jsCookie({ name: "cto_check", domain: ".news-g.example", writerScriptUrl: writer, timeMs: at + 300, expiresMs: 0, present: false }));
     await settle();
     expect(await shownKeys(38)).toEqual([]);
-    await new Promise((r) => setTimeout(r, 1_300));
+    await jarAnswered(38);
     const after = fake.sessionStore()["tab:38"] as Stored;
     expect(allKeys(after)).toEqual([]);
     expect(Object.values(after?.tallies.refusedCookieWrites ?? {}).flat()).toEqual(["cto_check (.news-g.example)"]);
@@ -2379,7 +2449,7 @@ describe("cookie writes behind a consent tool, through the worker (1.23.0)", () 
     await fake.sendFromTab(51, jsCookie({ name: "nwf_byline", domain: ".www.news-f.example", writerScriptUrl: GTM, viaTagManager: true, wrapperScriptUrl: OSANO }));
     await fake.sendFromTab(51, jsCookie({ name: "osano_consentmanager_uuid", domain: ".www.news-f.example", writerScriptUrl: OSANO, wrapperScriptUrl: null }));
     // Given to a reader once the jar check of each has answered.
-    await new Promise((r) => setTimeout(r, 1_300));
+    await jarAnswered(51);
 
     const got = (await fake.sendFromPopup({ type: "get-observations", tabId: 51 })) as Obs;
     const byName = new Map(got.network.flatMap((n) => n.setCookies).map((c) => [c.name, c]));
@@ -2531,8 +2601,8 @@ describe("a worker reclaim loses the request list and nothing the Overview is bu
     await jarChecked();
   }
 
-  /** Long enough for the jar check of the last write to answer and be written. */
-  const jarChecked = () => new Promise((r) => setTimeout(r, 1_300));
+  /** Until the jar checks of the page's writes have answered and their answers are written. */
+  const jarChecked = () => jarAnswered(TAB);
 
   async function reclaim(): Promise<void> {
     // Chrome reclaims a worker 30 seconds after its last event. By then its marker of
