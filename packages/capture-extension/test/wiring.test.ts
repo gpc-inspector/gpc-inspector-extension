@@ -130,12 +130,22 @@ const STORE_WAIT_MS = 3_000;
  * Wait until `ready` holds for session storage, then until nothing has been written to it for
  * longer than a flush, so a write the change set off has landed too.
  *
+ * The tab's queued changes are applied first, as a reader's request applies them (settleTab),
+ * so the store holds every change made before the call by the time `ready` is judged. Quiet
+ * counted from the call is not enough: the flush that writes such a change is due just under a
+ * flush after the call, and a poll due before it can run first, find a flush of quiet, and
+ * judge the store as it was before the change. No reader is asked, as a key it is shown is
+ * never checked.
+ *
  * A test waits for what the store holds, never for a fixed time. A jar check runs
  * CHECK_DELAY_MS (jar-check.ts) after the write it checks, and its answer is written a flush
  * later, later still on a busy machine. A sleep sized to that lets the answer land after the
  * test has moved on, under a quota or a failure the test set for another write.
  */
-async function storeSettles(what: string, ready: (store: Record<string, unknown>) => boolean): Promise<void> {
+async function storeSettles(tabId: number, what: string, ready: (store: Record<string, unknown>) => boolean): Promise<void> {
+  // The worker loaded last: each load imports state.ts again.
+  const { settleTab } = await import("../src/background/state.js");
+  await settleTab(tabId);
   const deadline = Date.now() + STORE_WAIT_MS;
   let seen = fake.rawSessionStore();
   let quietSince = Date.now();
@@ -176,7 +186,7 @@ interface StoredLedger {
  * test that waits for the answer to one of those passes `also`, for what that answer stores.
  */
 function jarAnswered(tabId: number, also: (ledger: StoredLedger) => boolean = () => true): Promise<void> {
-  return storeSettles(`the jar answers of tab ${tabId}`, (store) => {
+  return storeSettles(tabId, `the jar answers of tab ${tabId}`, (store) => {
     const ledger = (store[`tab:${tabId}`] as { cookieLedger?: StoredLedger } | undefined)?.cookieLedger;
     return ledger !== undefined && (ledger.pending ?? []).length === 0 && Object.keys(ledger.removing ?? {}).length === 0 && also(ledger);
   });
@@ -2606,7 +2616,9 @@ describe("a worker reclaim loses the request list and nothing the Overview is bu
 
   async function reclaim(): Promise<void> {
     // Chrome reclaims a worker 30 seconds after its last event. By then its marker of
-    // unwritten changes is gone, a second after the last write; wait that out here.
+    // unwritten changes is gone, a second after the last write; wait that out here. Its jar
+    // checks have answered too: a test that writes a cookie just before waits for the answer
+    // (jarChecked), as a check still waiting would answer into the next worker's store.
     await new Promise((r) => setTimeout(r, 1_300));
     fake.reclaimWorker();
     vi.resetModules();
@@ -2858,6 +2870,7 @@ describe("a worker reclaim loses the request list and nothing the Overview is bu
   it("lists a later hop of a request the last worker saw, and the hop it kept (1.27.0)", async () => {
     // The first hop set a cookie and was kept by the bare request id. The next worker, with
     // no list, would give the next hop that id too, and the tab would list one of the two.
+    // Three jar answers and a reclaim take about 5.5 seconds, more than the default 5.
     await loadPage();
     const PX = "https://sslwidget.criteo.com/straddle";
     await fake.fireSendHeaders({ tabId: TAB, requestId: "s1", url: PX, type: "image", requestHeaders: SIGNED });
@@ -2865,17 +2878,18 @@ describe("a worker reclaim loses the request list and nothing the Overview is bu
       setCookie("hop0=1; Domain=.criteo.com; Path=/; Max-Age=31536000; Secure; SameSite=None"),
       { name: "Location", value: "https://gum.criteo.com/landed" },
     ] });
+    await jarChecked();
     await reclaim();
     await fake.fireHeadersReceived({ tabId: TAB, requestId: "s1", url: "https://gum.criteo.com/landed", statusCode: 200, responseHeaders: [
       setCookie("hop1=1; Domain=.criteo.com; Path=/; Max-Age=31536000; Secure; SameSite=None"),
     ] });
-    await new Promise((r) => setTimeout(r, 1_300));
+    await jarChecked();
 
     expect(keptIds().filter((id) => id.startsWith("s1"))).toEqual(["s1", "s1#1"]);
     const { requests } = await overview();
     const hops = requests.rows.filter((r) => r.id.startsWith("s1")).map((r) => [r.id, r.cookieNames, r.kept === true]);
     expect(hops).toEqual([["s1", ["hop0"], true], ["s1#1", ["hop1"], false]]);
-  });
+  }, 10_000);
 
   it("says some kept records are missing after a worker that ended mid-batch, and keeps new ones (1.27.0)", async () => {
     await loadPage();
@@ -2968,7 +2982,8 @@ describe("a worker reclaim loses the request list and nothing the Overview is bu
 
   it("keeps a cookie whose request was lost to a reclaim by name, counted nowhere", async () => {
     // The request goes out, the worker is reclaimed, and the response reaches the next one.
-    // Its Set-Cookie matches no observation, and is kept rather than dropped unread.
+    // Its Set-Cookie matches no observation, and is kept rather than dropped unread. Two jar
+    // answers and a reclaim take about 4.5 seconds, too close to the default 5.
     await loadPage();
     const LATE = "https://securepubads.g.doubleclick.net/late";
     const CDN = "https://static.example-cdn.net/slow";
@@ -3016,7 +3031,7 @@ describe("a worker reclaim loses the request list and nothing the Overview is bu
     const cdn = after.view.vendors.find((r) => r.name === "example-cdn.net");
     expect(cdn).toMatchObject({ group: "unlisted", cookies: [], emptyKey: "vendorCookiesRequestLost" });
     expect(cdn?.detail.cookies).toMatchObject([{ name: "edge", requestLost: true }]);
-  });
+  }, 10_000);
 
   it("drops a response the page before sent for, arriving after the reset, with no restart", async () => {
     // loadPage commits nothing, as a tab open before install: the reset retires no documents,
@@ -3227,7 +3242,7 @@ describe("a page's prefetches are listed and counted nowhere, and their cookies 
 
   /** The rows once the jar has answered, with each cookie's value and what the jar said. */
   const kept = async (tab: number) => {
-    await new Promise((r) => setTimeout(r, 1_300));
+    await jarAnswered(tab);
     const obs = (await fake.sendFromPopup({ type: "get-observations", tabId: tab })) as {
       network: { url: string; prefetch?: true; setCookies: { name: string; value: string; jar?: string }[] }[];
     };
@@ -3365,8 +3380,14 @@ describe("each counted cookie is checked against the cookie jar (1.30.0)", () =>
 
   const TAB = 90;
   const SIGNED = [{ name: "Sec-GPC", value: "1" }];
-  // A check runs a second after the last write of its key, then the answer is written.
-  const checked = () => new Promise((r) => setTimeout(r, 1_400));
+  /** Until the jar checks of the tab's writes have answered and their answers are written. */
+  const checked = () => jarAnswered(TAB);
+  /**
+   * Long enough for a check that should not be made to have run and been written: a check runs
+   * a second after the flush that queued it, and its answer is written a flush later. Only a
+   * test that expects no check, and so has no answer to wait for, waits a fixed time.
+   */
+  const noCheckMade = () => new Promise((r) => setTimeout(r, 1_400));
   type Stored = {
     tallies: { adCookieKeys: string[]; cookieDetails?: Record<string, unknown>; byEntityCategory?: Record<string, { cookieKeys: string[] }> };
     cookieLedger: { landed?: string[] };
@@ -3378,16 +3399,28 @@ describe("each counted cookie is checked against the cookie jar (1.30.0)", () =>
   /** What a reader is given: the popup, the badge and an export all read this. */
   const shown = async () => (await fake.sendFromPopup({ type: "get-observations", tabId: TAB })) as import("@gpc-inspector/schema").ObservationSet;
   /**
-   * The count a reader is given, sampled every 50 ms for `ms`, from before the jar check
-   * answers until after it: what a panel left open would have drawn.
+   * The count a reader is given, sampled every 50 ms until `answered` settles and once after,
+   * from before the jar check answers until after it: what a panel left open would have drawn.
    */
-  const watchCount = async (ms: number): Promise<number[]> => {
+  const watchCount = async (answered: Promise<void>): Promise<number[]> => {
+    let over = false;
+    let failure: unknown;
+    const end = answered.then(
+      () => {
+        over = true;
+      },
+      (err: unknown) => {
+        over = true;
+        failure = err;
+      },
+    );
     const seen: number[] = [];
-    const until = Date.now() + ms;
-    while (Date.now() < until) {
+    while (!over) {
       seen.push((await shown()).tallies.adCookieKeys.length);
-      await new Promise((r) => setTimeout(r, 50));
+      await Promise.race([end, new Promise((r) => setTimeout(r, 50))]);
     }
+    if (failure !== undefined) throw failure;
+    seen.push((await shown()).tallies.adCookieKeys.length);
     return seen;
   };
   const neverFalls = (counts: readonly number[]): boolean => counts.every((n, i) => i === 0 || n >= (counts[i - 1] ?? 0));
@@ -3416,7 +3449,7 @@ describe("each counted cookie is checked against the cookie jar (1.30.0)", () =>
     expect(await marks()).toEqual([["d1", "IDE", "landed"]]);
 
     await exchange("d2", "https://securepubads.g.doubleclick.net/slot", IDE);
-    await checked();
+    await noCheckMade();
     expect(fake.jarLookups()).toHaveLength(1);
     expect(await marks()).toEqual([["d1", "IDE", "landed"], ["d2", "IDE", null]]);
   });
@@ -3480,7 +3513,7 @@ describe("each counted cookie is checked against the cookie jar (1.30.0)", () =>
     await checked();
     fake.setJar([]);
     await exchange("d2", "https://securepubads.g.doubleclick.net/slot", IDE.replace("abc", "def"));
-    await checked();
+    await noCheckMade();
     expect(stored().tallies.adCookieKeys).toEqual(["IDE\u0000.doubleclick.net"]);
   });
 
@@ -3566,7 +3599,7 @@ describe("each counted cookie is checked against the cookie jar (1.30.0)", () =>
     await page();
     await exchange("d1", "https://securepubads.g.doubleclick.net/gpt.js", IDE);
     await exchange("k1", KARGO, AWSALB);
-    const counts = await watchCount(1_600);
+    const counts = await watchCount(checked());
     expect(counts[0]).toBe(0);
     expect(counts.at(-1)).toBe(1);
     expect(Math.max(...counts)).toBe(1);
@@ -3601,10 +3634,10 @@ describe("each counted cookie is checked against the cookie jar (1.30.0)", () =>
     fake.setJar([]);
     await page();
     await exchange("l1", "https://rp.liadm.com/j", "lidid=a1; Domain=.liadm.com; Path=/; Max-Age=3600");
-    const first = watchCount(1_500);
-    await new Promise((r) => setTimeout(r, 1_250));
+    // Written again once the first check has answered, so it waits for a check of its own.
+    const first = await watchCount(checked());
     await exchange("l2", "https://i.liadm.com/s/1", "lidid=a2; Domain=.liadm.com; Path=/; Max-Age=3600");
-    const counts = [...(await first), ...(await watchCount(1_600))];
+    const counts = [...first, ...(await watchCount(checked()))];
     expect(Math.max(...counts)).toBe(0);
     expect(stored().tallies.adCookieKeys).toEqual([]);
     expect((await marks()).map(([, name, jar]) => [name, jar])).toEqual([["lidid", "not-stored"], ["lidid", "not-stored"]]);
@@ -3620,7 +3653,11 @@ describe("each counted cookie is checked against the cookie jar (1.30.0)", () =>
     expect((await shown()).tallies.adCookieKeys).toEqual(["IDE\u0000.doubleclick.net"]);
     fake.setJar([]);
     await exchange("d2", "https://securepubads.g.doubleclick.net/slot", IDE.replace("abc", "def"));
-    const counts = await watchCount(1_500);
+    // A key a reader was shown waits on no list. Its answer is stored on the request's kept
+    // record, which follows a not-stored mark.
+    const keptMark = (store: Record<string, unknown>) =>
+      (JSON.parse((store[`cookies:${TAB}:0`] as string | undefined) ?? "[]") as { id: string; setCookies: { jar?: string }[] }[]).find((k) => k.id === "d2")?.setCookies[0]?.jar;
+    const counts = await watchCount(storeSettles(TAB, "the jar answer for d2", (store) => keptMark(store) === "not-stored"));
     expect(counts.every((n) => n === 1)).toBe(true);
     expect(await marks()).toEqual([["d1", "IDE", "unknown"], ["d2", "IDE", "not-stored"]]);
   });
@@ -3688,7 +3725,7 @@ describe("each counted cookie is checked against the cookie jar (1.30.0)", () =>
     await page();
     await exchange("b1", "https://x.bidswitch.net/sync", "custom_data=1; Domain=.bidswitch.net; Path=/; Max-Age=3600; Secure; SameSite=None");
     await exchange("b2", "https://x.bidswitch.net/sync2", "custom_data=; Domain=.bidswitch.net; Path=/; Max-Age=0; Secure; SameSite=None");
-    const counts = await watchCount(1_500);
+    const counts = await watchCount(checked());
     expect(Math.max(...counts)).toBe(0);
     expect(stored().tallies.adCookieKeys).toEqual([]);
   });
@@ -3749,7 +3786,7 @@ describe("each counted cookie is checked against the cookie jar (1.30.0)", () =>
     // The check is queued when the response's update runs.
     await new Promise((r) => setTimeout(r, 200));
     await fake.fireBeforeNavigate({ tabId: TAB, frameId: 0, url: "chrome://newtab/" });
-    await checked();
+    await noCheckMade();
     expect(fake.jarLookups()).toEqual([]);
     expect(fake.sessionStore()[`tab:${TAB}`]).toBeUndefined();
   });
@@ -4234,7 +4271,7 @@ describe("a top-level navigation that ends without a commit leaves the page on s
   it("page A keeps its counts, its address and its scan after a download, and counts what it does next", async () => {
     await loadA(80);
     // The cookie's jar check answers first: a key still waiting is shown by no reader.
-    await new Promise((r) => setTimeout(r, 1_400));
+    await jarAnswered(80);
     const before = await observations(80);
     expect(before.tallies.totalRequests).toBe(2);
     expect(before.tallies.adCookieKeys).toEqual(["IDE\u0000.doubleclick.net"]);
