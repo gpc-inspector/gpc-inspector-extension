@@ -10,6 +10,7 @@ import {
   type ExportMakers,
 } from "../src/ui/export-screen.js";
 import { summaryMarkdown, type Translate } from "../src/ui/summary-markdown.js";
+import { buildReport } from "../src/ui/feedback.js";
 import { getClassifier, getFunctionalCookies, getOwnerNames } from "../src/background/classifier.js";
 import { classifiedInput } from "../src/ui/view-input.js";
 import { buildPopupView } from "../src/ui/view-model.js";
@@ -156,6 +157,48 @@ describe("cookie values never reach the summary", () => {
     const summary = await exportFile(pending, "summary", makers);
     const masked = JSON.parse((await exportFile(pending, "record", makers)).text) as EvidenceBundle;
     expect(summary.text).toContain(masked.bundleHash);
+  });
+});
+
+describe("the summary is made from the masked record", () => {
+  // Two things masking removes that the summary shows a row for: the query of the address
+  // the published file was served from (a same-site redirect can add one), and a
+  // privacy-string parameter that is not a string, which can hold anything a vendor put in it.
+  const FILE_TOKEN = "tok_wk_27182818";
+  const WIRE_TOKEN = "tok_wire_16180339";
+
+  function planted(): ObservationSet {
+    const obs = capture();
+    return {
+      ...obs,
+      wellKnown: { ...obs.wellKnown!, url: `${obs.wellKnown!.url}?src=${FILE_TOKEN}` },
+      gpp: { ...obs.gpp!, invalidWire: [{ value: `DBAB~${WIRE_TOKEN}`, hosts: ["s.seedtag.com"], placeholder: false }] },
+    };
+  }
+
+  it("keeps both out of the summary, the log and the finding report, and in the file with values", async () => {
+    const pending = openPendingExport(planted());
+    const summary = (await exportFile(pending, "summary", makers)).text;
+    const log = (await exportFile(pending, "record", makers)).text;
+    const sensitive = (await exportFile(pending, "record-with-values", makers)).text;
+    // As the "Finding looks wrong" button builds its report: the masked bundle's record.
+    const bundle = await makers.seal(pending.obs, true);
+    const report = JSON.stringify(
+      buildReport("https://github.com/example/repo", {
+        kind: "finding",
+        environment: { extensionVersion: "1.0.0", browser: "Chrome", os: "mac", listSource: "disconnect", listVersion: "test" },
+        observations: bundle.observations,
+        bundle,
+      }),
+    );
+    for (const [name, text] of [["summary", summary], ["log", log], ["report", report]] as const) {
+      expect({ name, file: text.includes(FILE_TOKEN), wire: text.includes(WIRE_TOKEN) }).toEqual({ name, file: false, wire: false });
+    }
+    expect(sensitive).toContain(FILE_TOKEN);
+    expect(sensitive).toContain(WIRE_TOKEN);
+    // The rows are still there, masked: the file's address, and the line for the value.
+    expect(summary).toContain("`www.example-news.com/.well-known/gpc.json`");
+    expect(summary).toContain("A request to s.seedtag.com carried a value that is not a GPP string: `[redacted]`");
   });
 });
 

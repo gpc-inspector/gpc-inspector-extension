@@ -342,8 +342,8 @@ function openExport(obs: ObservationSet): void {
 /** The files are made from the record as the screen opened, never the one on screen now. */
 const exportMakers: ExportMakers = {
   seal: sealEvidence,
-  // What the Overview shows, made from the view the Overview is drawn from. Its footer
-  // names the hash of the masked log of the same capture.
+  // What the Overview shows, made the way the Overview's view is, from the masked record
+  // (exportFile passes the bundle's own). Its footer names the hash of that masked log.
   summary: (obs, bundle) => {
     const list = getClassifier().provenance;
     return summaryMarkdown(viewOf(obs), t, {

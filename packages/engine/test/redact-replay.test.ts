@@ -135,6 +135,17 @@ function fixture() {
       nonExecuting: 0, srcUnresolved: 0, stackFailed: 0, ambiguousContainer: 0,
       capExceeded: 0, wrappedOver: false, selfDisabled: false,
     },
+    // Served from an address with a query after a same-site redirect. The declared-honor
+    // rule reads present, gpc and fresh, never the address.
+    wellKnown: {
+      url: `https://example.com/privacy/gpc.json?session=${SECRET}`,
+      present: true,
+      gpc: true,
+      lastUpdate: "2026-01-14",
+      observedAtMs: 1,
+      fresh: true,
+      reason: null,
+    },
   });
 }
 
@@ -145,6 +156,7 @@ describe("the engine reads nothing redaction changes", () => {
     const o = fixture();
     const before = evaluate(o, classify);
     expect(before.length).toBeGreaterThan(0);
+    expect(before.some((f) => f.flag === "declared-honor-cookie-set")).toBe(true);
     // The one URL a finding carries is a site script's that loaded a vendor, named on the
     // artifact (a read's too, since 1.26.0), not read by any rule. It comes out redacted.
     const named = JSON.parse(JSON.stringify(before), (key, value) =>

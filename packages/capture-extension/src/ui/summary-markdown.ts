@@ -2,9 +2,12 @@
 /**
  * The summary, as Markdown: what the Overview shows, for pasting into a ticket.
  *
- * Built from the PopupView and from nothing else, so the file and the screen cannot
- * drift: a row the Overview does not show is not here, and a row it shows is here under
- * the same words (the rule `rowsToText` follows for the Requests tab). Every sentence is
+ * Built from the PopupView and from nothing else, and that view is made from the masked
+ * record (export-screen.ts), so the file is the screen with masking applied: a row the
+ * Overview does not show is not here, and a row it shows is here under the same words (the
+ * rule `rowsToText` follows for the Requests tab), with what masking removes removed. A
+ * value the Overview prints that masking covers, such as a privacy-string parameter that is
+ * not a string, reads `[redacted]`, and an address loses its query. Every sentence is
  * a message, so the wording lint covers the file as it covers the screen. One line is the
  * exception: the Overview draws the confirmation row only when one was seen, and the file
  * says when none was, that the scans were still running, or that the check was turned off,
