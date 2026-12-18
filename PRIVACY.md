@@ -2,7 +2,7 @@
 
 GPC Inspector is a browser extension that shows what a site did with your Global Privacy
 Control (GPC) signal. This page says what it reads, where that stays, and what can leave
-your device. It covers version 1.2.0 and was last changed on 2026-12-17.
+your device. It covers version 1.2.1 and was last changed on 2026-12-18.
 
 ## In short
 

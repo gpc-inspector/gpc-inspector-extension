@@ -7,6 +7,8 @@ and its GitHub release carries the same notes.
 
 ## Unreleased
 
+## 1.2.1 (2026-12-18)
+
 ### Changed
 
 - The published-file check no longer requests `/.well-known/gpc.json` from Edge's Add-ons
