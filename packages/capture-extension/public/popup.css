@@ -946,7 +946,9 @@ a.label-link, a.srow-link, .links a, .credit a, .notice a {
 #export-footer .btn { flex: none; width: 100%; }
 /* A button and the line that says what its file holds, kept together. */
 .export-choice { display: flex; flex-direction: column; }
-.export-hint { margin: 4px 0 0; font-size: var(--fs-small); color: var(--tx3); line-height: 1.5; }
+/* What a file holds is text the reader needs, so --tx2: 4.5:1 or more on every ground in
+   both schemes (WCAG 1.4.3). */
+.export-hint { margin: 4px 0 0; font-size: var(--fs-small); color: var(--tx2); line-height: 1.5; }
 
 /* --- the side panel (DESIGN.md §12) --- */
 

@@ -20,6 +20,11 @@ and its GitHub release carries the same notes.
 
 ### Fixed
 
+- The line under each button on the Download findings screen, which says what its file
+  holds, is drawn in the secondary text color. It measured 2.87:1 against its background in
+  light mode and 3.40:1 in dark, below the 4.5:1 WCAG asks of text, and now measures 5.43:1
+  and 6.15:1.
+  ([#103](https://github.com/gpc-inspector/gpc-inspector-extension/pull/103))
 - Masked exports now leave out three things they kept: the query of the address the
   published GPC file was served from, in the log, the summary and a finding report; a
   privacy-string parameter that is not a valid string, in the summary, which is now made
