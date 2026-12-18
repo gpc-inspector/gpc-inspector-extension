@@ -7,6 +7,15 @@ and its GitHub release carries the same notes.
 
 ## Unreleased
 
+### Fixed
+
+- Findings copied for a "Finding looks wrong" report and cut to fit GitHub's limit now say
+  they are an excerpt. They kept the `bundleHash` of the whole log, which a part of it can
+  never match, so checking the paste made it look altered. An excerpt has `"excerpt": true`
+  and no `bundleHash`, and `excerptOf` names the hash and scan of the file it came from.
+  Findings that fit are still copied whole, and saved files do not change.
+  ([#106](https://github.com/gpc-inspector/gpc-inspector-extension/pull/106))
+
 ## 1.2.1 (2026-12-18)
 
 ### Changed

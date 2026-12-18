@@ -17,6 +17,12 @@
  * past that. So the issue body carries a SUMMARY and the full bundle goes to the clipboard
  * for the user to paste. That also happens to be the safer arrangement: a bundle in a URL
  * ends up in browser history and server logs, and a bundle on the clipboard does not.
+ *
+ * A bundle too long for an issue is pasted as an EXCERPT (`ReportExcerpt`), which is not an
+ * evidence bundle and does not pass for one. A `bundleHash` can be recomputed from the bundle
+ * that carries it, and a part of a bundle cannot keep that promise, so the excerpt has none:
+ * it says `excerpt: true`, and `excerptOf` names the scan and the hash of the saved file it
+ * came from. That file is the one to verify. A bundle that fits is pasted whole, hash and all.
  */
 
 import type { EvidenceBundle, KeptCookieResponse, NetworkObservation, ObservationSet } from "@gpc-inspector/schema";
@@ -38,7 +44,32 @@ export type ReportKind = "finding" | "bug" | "feature";
 export const MAX_BUNDLE_CHARS = 55_000;
 
 /**
+ * The part of a bundle that is pasted when the whole does not fit an issue.
+ *
+ * Not an `EvidenceBundle`: it has no `bundleHash`, since a hash of the whole beside a part of
+ * it reads as a file someone altered. No hash of its own either. What can be verified is the
+ * saved file `excerptOf` names. The remaining flags say which lists were cut.
+ */
+export interface ReportExcerpt extends Omit<EvidenceBundle, "bundleHash"> {
+  readonly excerpt: true;
+  readonly excerptOf: { readonly bundleHash: string; readonly scanId: string };
+  readonly networkTruncated?: true;
+  readonly keptCookieResponsesTruncated?: true;
+  readonly cookieDetailsTruncated?: true;
+  readonly provenanceTruncated?: true;
+}
+
+/** The whole bundle, marked as an excerpt of itself: what trimming then cuts from. */
+function asExcerpt({ bundleHash, ...rest }: EvidenceBundle): ReportExcerpt {
+  return { excerpt: true, excerptOf: { bundleHash, scanId: rest.scanId }, ...rest };
+}
+
+/**
  * Trim a bundle to what triage needs.
+ *
+ * A bundle within the budget comes back whole. Over it, the result is a `ReportExcerpt`,
+ * whatever was left out. `trimmed` is narrower: it says whether anything the report counts
+ * was, and so whether the screen offers the file.
  *
  * Keeps every observation a finding refers to, then cookie-setting observations, then the
  * kept records of cookie-setting requests a worker reclaim took from the list (1.27.0), then
@@ -46,21 +77,21 @@ export const MAX_BUNDLE_CHARS = 55_000;
  * report about a wrong finding needs the evidence for that finding, and a report about a
  * missed one needs the cookies.
  *
- * The COUNTS are unaffected — tallies travel whole, so a trimmed bundle still reproduces
- * every number the extension displayed. Only the enumeration is partial, and the bundle
+ * The COUNTS are unaffected: tallies travel whole, so an excerpt still reproduces
+ * every number the extension displayed. Only the enumeration is partial, and the excerpt
  * says so rather than appearing complete.
  *
  * Except the cookie details (1.22.0), which grow with distinct cookies and can alone pass
  * the budget on a heavy page. When the tallies do not fit with no requests at all, the
  * details go too, in two steps: first those of cookies the headline does not count, then
  * the rest. The findings already name each counted cookie and the request that set it, and
- * the bundle says `cookieDetailsTruncated`.
+ * the excerpt says `cookieDetailsTruncated`.
  *
  * And the two provenance lists, `requestInitiators` and `scriptInsertions`, which grow
  * with the page's scripts: on a news front page they alone came to 93,000 characters
  * (2026-09-28), so the copy could not be pasted at all. Over budget they are cut to a
  * share of it, insertions first since the loader rows are resolved from them, and the
- * bundle says `provenanceTruncated`. The saved file carries both whole.
+ * excerpt says `provenanceTruncated`. The saved file carries both whole.
  */
 export function trimBundleForIssue(
   bundle: EvidenceBundle,
@@ -70,21 +101,23 @@ export function trimBundleForIssue(
   const net = bundle.observations.network;
   // The kept cookie records (1.27.0) of requests the list lost with a worker reclaim. They
   // are requests as the Requests tab lists them, and are counted and trimmed as requests.
-  // The other kept records repeat an observation in `network`, and a trimmed bundle leaves
+  // The other kept records repeat an observation in `network`, and an excerpt leaves
   // them out: on a heavy page they alone passed the budget, and nothing else fit. So does a
   // record whose sets were all probes, which the Requests tab does not list either.
   const lost = lostKeptRecords(bundle.observations);
   const total = net.length + lost.length;
   if (full.length <= budget) return { json: full, trimmed: false, kept: total, total, detailsCut: false, provenanceCut: false };
 
-  const hasKept = bundle.observations.keptCookieResponses !== undefined;
-  const bare: EvidenceBundle = hasKept ? { ...bundle, observations: { ...bundle.observations, keptCookieResponses: [] } } : bundle;
+  // Marked before anything is measured, so the marks count against the budget too.
+  const whole = asExcerpt(bundle);
+  const hasKept = whole.observations.keptCookieResponses !== undefined;
+  const bare: ReportExcerpt = hasKept ? { ...whole, observations: { ...whole.observations, keptCookieResponses: [] } } : whole;
   const capped = cappedProvenance(bare, Math.floor(budget * PROVENANCE_SHARE));
-  // The smallest form of the tallies whose bundle, with no requests, fits.
+  // The smallest form of the tallies whose excerpt, with no requests, fits.
   const base = fittingTallies(capped, budget);
   // Trimmed if anything was left out: the requests, the cookie details, the provenance
-  // lists, or any of them together. Details cut with every request kept is still a bundle
-  // the person should attach in full.
+  // lists, or any of them together. Details cut with every request kept still leaves a file
+  // the person should attach.
   const detailsCut = base !== capped;
   const provenanceCut = capped !== bare;
 
@@ -129,19 +162,16 @@ export function trimBundleForIssue(
   return result();
 }
 
-/** The part of the budget the two provenance lists may take when the bundle is over it. */
+/** The part of the budget the two provenance lists may take in an excerpt. */
 const PROVENANCE_SHARE = 0.4;
 
 /**
- * The bundle with its provenance lists cut to `allowance` characters between them: each
+ * The excerpt with its provenance lists cut to `allowance` characters between them: each
  * keeps the entries from its start that fit, insertions served first. Returned as it came
  * when both already fit.
  */
-function cappedProvenance(
-  bundle: EvidenceBundle,
-  allowance: number,
-): EvidenceBundle & { provenanceTruncated?: true } {
-  const obs = bundle.observations;
+function cappedProvenance(excerpt: ReportExcerpt, allowance: number): ReportExcerpt {
+  const obs = excerpt.observations;
   let left = allowance;
   let cut = false;
   const fit = <T>(list: readonly T[] | undefined): readonly T[] | undefined => {
@@ -158,9 +188,9 @@ function cappedProvenance(
   };
   const scriptInsertions = fit(obs.scriptInsertions);
   const requestInitiators = fit(obs.requestInitiators);
-  if (!cut) return bundle;
+  if (!cut) return excerpt;
   return {
-    ...bundle,
+    ...excerpt,
     observations: {
       ...obs,
       ...(scriptInsertions === undefined ? {} : { scriptInsertions }),
@@ -171,22 +201,22 @@ function cappedProvenance(
 }
 
 /**
- * The bundle with its cookie details cut back until it fits with no requests: whole, then
+ * The excerpt with its cookie details cut back until it fits with no requests: whole, then
  * only the counted keys', then none. The last is returned even if it does not fit.
  */
-function fittingTallies(bundle: EvidenceBundle, budget: number): EvidenceBundle & { cookieDetailsTruncated?: true } {
-  const t = bundle.observations.tallies;
+function fittingTallies(excerpt: ReportExcerpt, budget: number): ReportExcerpt {
+  const t = excerpt.observations.tallies;
   const details = t.cookieDetails;
   const bare = (tallies: typeof t, truncated: boolean) => ({
-    ...bundle,
-    observations: { ...bundle.observations, tallies, network: [] },
+    ...excerpt,
+    observations: { ...excerpt.observations, tallies, network: [] },
     ...(truncated ? { cookieDetailsTruncated: true as const } : {}),
   });
-  if (details === undefined || JSON.stringify(bare(t, false)).length <= budget) return bundle;
+  if (details === undefined || JSON.stringify(bare(t, false)).length <= budget) return excerpt;
   const counted = new Set([...t.adCookieKeys, ...(t.adCookieKeysUnsigned ?? [])]);
   const countedOnly = { ...t, cookieDetails: Object.fromEntries(Object.entries(details).filter(([k]) => counted.has(k))) };
   const chosen = JSON.stringify(bare(countedOnly, true)).length <= budget ? countedOnly : (({ cookieDetails: _all, ...rest }) => rest)(t);
-  return { ...bundle, observations: { ...bundle.observations, tallies: chosen }, cookieDetailsTruncated: true };
+  return { ...excerpt, observations: { ...excerpt.observations, tallies: chosen }, cookieDetailsTruncated: true };
 }
 
 /** Practical ceiling for a prefilled GitHub issue URL. */
@@ -246,8 +276,9 @@ export interface Report {
   /** The URL to open. Guaranteed under MAX_URL_LENGTH. */
   readonly url: string;
   /**
-   * Full bundle JSON for the clipboard, when the report carries one. The body asks the
-   * user to paste it; it is deliberately not in the URL.
+   * The JSON for the clipboard, when the report carries one: the full bundle, or a
+   * `ReportExcerpt` of it when the full one does not fit an issue. The body asks the user to
+   * paste it; it is deliberately not in the URL.
    */
   readonly clipboard: string | null;
   /** The complete bundle, offered as a file when the pasted one had to be trimmed. */
