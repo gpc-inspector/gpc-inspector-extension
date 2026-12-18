@@ -292,6 +292,21 @@ file is handed to the browser, which does not tell the extension whether it was 
 save dialog was cancelled, so the buttons say nothing afterward and can be pressed again.
 The browser's own list of downloads shows what was saved.
 
+### A long report is pasted as an excerpt
+
+GitHub limits an issue to 65,536 characters, and the log of a busy page is longer than that.
+"Finding looks wrong" then copies an excerpt. It keeps every count and every finding, and
+leaves out some of the requests, the cookie details or the record of how scripts were loaded.
+The excerpt says `"excerpt": true` and has no `bundleHash`: that hash is made from the whole
+log, so a part of the log can never match it. `excerptOf` gives the `bundleHash` and the
+`scanId` of the log the excerpt came from, which is the file the report screen offers to save.
+That file can be verified, and the excerpt cannot. When the log fits, the whole of it is
+copied, with its `bundleHash`.
+
+The screen offers no file when the excerpt leaves out only records the report does not count:
+second copies of cookie records that its request list already holds, and records of cookie
+tests.
+
 ### Which cookie in a returned `Cookie` header belongs to whom
 
 The header is a flat list. We match returned names against names we saw that entity set, so

@@ -10,7 +10,7 @@ import {
   MAX_BUNDLE_CHARS,
   type Environment,
 } from "../src/ui/feedback.js";
-import { SCHEMA_VERSION } from "@gpc-inspector/schema";
+import { SCHEMA_VERSION, sealBundle, verifyBundle } from "@gpc-inspector/schema";
 import type { ObservationSet, EvidenceBundle } from "@gpc-inspector/schema";
 
 const REPO = "https://github.com/gpc-inspector/gpc-inspector-extension";
@@ -452,6 +452,74 @@ describe("GitHub's 65,536-character body limit", () => {
     expect(r.bundleTrim?.trimmed).toBe(true);
     expect(r.fullBundle).not.toBeNull();
     expect((r.fullBundle ?? "").length).toBeGreaterThan(MAX_BUNDLE_CHARS);
+  });
+});
+
+describe("a paste cut to fit is an excerpt, and a whole one is the bundle", () => {
+  const request = (i: number) => ({
+    id: `r${i}`, url: `https://securepubads.g.doubleclick.net/gampad/ads?pvsid=${i}`, method: "GET", resourceType: "image",
+    initiator: "https://www.news-g.example", secGpcPresent: true, cookiesSent: [], requestHeaders: [], statusCode: 200,
+    responseHeaders: null, isRedirectHop: false, captureMethod: "onHeadersReceived", timeMs: 1787427803647,
+    setCookies: [{ name: "IDE", value: "REDACTED", domain: ".doubleclick.net", path: "/", expiresMs: 1849999999999,
+                   sameSite: "None", httpOnly: false, secure: true, partitioned: false, via: "onHeadersReceived" }],
+  });
+  const times = <T>(n: number, make: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => make(i));
+  const sealed = (over: object): Promise<EvidenceBundle> => {
+    const { bundleHash: _none, ...rest } = bundle(obs(over as Partial<ObservationSet>));
+    return sealBundle({ ...rest, scanId: "3f1c9a52-7d1e-4c7b-9a39-0f6a1f2b8c11" });
+  };
+  const report = (b: EvidenceBundle) =>
+    buildReport(REPO, { kind: "finding", environment: env, observations: b.observations, bundle: b });
+
+  // Each thing a paste can leave out, alone.
+  const cuts: Record<string, object> = {
+    "requests": { network: times(630, request) },
+    "cookie details": {
+      tallies: {
+        ...obs().tallies,
+        cookieDetails: Object.fromEntries(times(500, (i) => [`c${i}\u0000.doubleclick.net`, {
+          expiresMs: 1849999999999, sameSite: "None", secure: true, partitioned: false, via: "onHeadersReceived",
+          host: "securepubads.g.doubleclick.net", onRedirect: false, onRedirectSigned: false, firstSignedObservationId: `r${i}`,
+        }])),
+      },
+    },
+    "the record of script loading": {
+      requestInitiators: times(900, (i) => ({
+        url: `https://cdn.example.com/lib/script-${i}.js`,
+        loaders: [{ insertedBy: [`https://www.example.com/app-${i}.js`], containerUrls: [] }],
+      })),
+    },
+    // Nothing the report counts is missing here, so the screen offers no file. The paste is
+    // still not the bundle that was hashed.
+    "kept cookie records the request list repeats": {
+      network: times(60, request),
+      keptCookieResponses: times(300, (i) => request(i % 60)),
+    },
+  };
+
+  for (const [what, over] of Object.entries(cuts)) {
+    it(`carries no seal when it leaves out ${what}, and names the saved file`, async () => {
+      const r = report(await sealed(over));
+      const paste = JSON.parse(r.clipboard ?? "") as Record<string, unknown>;
+      const saved = JSON.parse(r.fullBundle ?? "") as EvidenceBundle;
+
+      expect((r.fullBundle ?? "").length).toBeGreaterThan(MAX_BUNDLE_CHARS);
+      expect((r.clipboard ?? "").length).toBeLessThanOrEqual(MAX_BUNDLE_CHARS);
+      expect(paste).not.toHaveProperty("bundleHash");
+      expect(paste["excerpt"]).toBe(true);
+      expect(paste["excerptOf"]).toEqual({ bundleHash: saved.bundleHash, scanId: saved.scanId });
+      await expect(verifyBundle(saved)).resolves.toBe(true);
+      expect(saved).not.toHaveProperty("excerpt");
+      expect(saved).not.toHaveProperty("excerptOf");
+    });
+  }
+
+  it("is the whole bundle, seal included, when it fits", async () => {
+    const b = await sealed({ network: times(10, request) });
+    const r = report(b);
+    expect(r.clipboard).toBe(JSON.stringify(b));
+    expect(r.clipboard).not.toContain("excerpt");
+    await expect(verifyBundle(JSON.parse(r.clipboard ?? "") as EvidenceBundle)).resolves.toBe(true);
   });
 });
 

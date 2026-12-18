@@ -68,6 +68,15 @@ The report button fills most of it in:
 
 A report missing the page or what was expected gets `needs-info`.
 
+Pasted findings are either the whole log or an excerpt of it. The whole log has a
+`bundleHash`, which `verifyBundle` (`packages/schema/src/hash.ts`) recomputes. Findings too
+long for an issue are pasted as an excerpt: it says `"excerpt": true` and has no `bundleHash`,
+so there is nothing in it to verify, and that is not a sign of tampering. Verify the attached
+file instead, and check that its `bundleHash` is the one in the excerpt's `excerptOf`. A log
+saved later from "Download findings" has the same `scanId` and a different hash, because it
+records when it was made. A paste from version 1.2.1 or earlier has no such mark: cut to fit,
+it still carries the whole log's `bundleHash` and fails the check.
+
 ### From report to fix
 
 1. Reproduce it on an ordinary browser profile with the same version. A result seen only in
