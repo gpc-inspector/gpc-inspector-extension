@@ -274,21 +274,21 @@ single first-party request.
 By design (FR-24). Findings rest on names, domains, paths, and attributes, never on a value,
 so we cannot tell a persistent identifier from an empty or deleted cookie beyond what the
 attributes say. The value is held in memory while the page is open. The bundle in a "Finding looks
-wrong" report masks it, together with `Cookie` and `Authorization` header values and the
-query string of every request, frame, and script URL (a tag manager's `id=` is kept). No
-setting turns that off. The path of a URL is kept.
+wrong" report masks it, together with the query string/parameters of every request, frame,
+and script URL (a tag manager's `id=` is kept). No setting turns that off. The path of a URL
+is kept.
 
 "Download findings" opens a screen with three buttons. Each saves one file on your device,
 and a line under each says what the file holds. Nothing is saved until a button is pressed.
 "Save summary (Markdown)", the primary button, saves what the Overview shows and never holds
 a value. "Save log (JSON)" saves the record a report carries, masked the same way: every
-request, cookie names and attributes, and addresses without query strings (a tag
+request, cookie names and attributes, and URLs without query strings/parameters (a tag
 container's id is kept). Its `redacted` field says `redacted`. Only the third button, "Save
 log with sensitive information (JSON)", saves values: the same record with nothing masked,
-so cookie values, `Cookie` and `Authorization` header values, and full addresses with their
-query strings. Its file's name ends in `-sensitive.json` and its `redacted` field says
-`unmasked`. The button pressed decides which file holds values; no setting does. Each file
-is handed to the browser, which does not tell the extension whether it was saved or its
+so cookie values, from `Set-Cookie` headers and from scripts' writes, and full URLs
+including query strings/parameters. Its file's name ends in `-sensitive.json` and its
+`redacted` field says `unmasked`. The button pressed decides which file holds values; no setting does. Each
+file is handed to the browser, which does not tell the extension whether it was saved or its
 save dialog was cancelled, so the buttons say nothing afterward and can be pressed again.
 The browser's own list of downloads shows what was saved.
 
