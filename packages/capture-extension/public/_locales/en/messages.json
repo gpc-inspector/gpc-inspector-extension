@@ -2103,8 +2103,8 @@
     "description": "Status value when a request was seen but no response was captured."
   },
   "detailKeptAddress": {
-    "message": "Only this part of the address was kept while the extension was idle. Its query and headers were not kept.",
-    "description": "Requests tab, in a request's expanded detail, under its address, for a request kept after the browser stopped the extension's idle background process. The extension keeps such a request without its query string (the part after '?', which carries identifiers) and without its headers, so the address is shorter than the one requested. Says what the extension kept, nothing about the site."
+    "message": "Only this part of the URL was kept while the extension was idle. Its query string/parameters and headers were not kept.",
+    "description": "Requests tab, in a request's expanded detail, under its URL, for a request kept after the browser stopped the extension's idle background process. The extension keeps such a request without its query string (the part after '?', which carries identifiers) and without its headers, so the URL is shorter than the one requested. Says what the extension kept, nothing about the site."
   },
   "detailSignalAbsent": {
     "message": "not sent on this request",
@@ -2417,16 +2417,16 @@
     "description": "Button on the download screen. Saves the log, without cookie values, as a JSON file. Names the content first and the format second: the files hold different things."
   },
   "exportSaveHint": {
-    "message": "Every request, cookie names and attributes, addresses without query strings (a tag container's id is kept). No cookie values.",
-    "description": "Line under the 'Save log (JSON)' button, always visible. Says what the log holds and what it leaves out. 'Addresses' are the web addresses (URLs) of requests. A tag container's id is the one part of a query string that is kept, as reportStep1 also says."
+    "message": "Every request, cookie names and attributes, URLs without query strings/parameters (a tag container's id is kept). No cookie values.",
+    "description": "Line under the 'Save log (JSON)' button, always visible. Says what the log holds and what it leaves out. 'URLs' are the web addresses of requests; 'query strings/parameters' are the part of a URL after the question mark. A tag container's id is the one part of a query string that is kept, as reportStep1 also says."
   },
   "exportSaveUnmasked": {
     "message": "Save log with sensitive information (JSON)",
-    "description": "Third button on the download screen, never the primary one. Saves the log as a JSON file with nothing masked: cookie values, Cookie and Authorization header values, and full addresses with their query parameters. 'Sensitive information' names all of them at once; the line under the button lists them. The only way any of them reaches a file."
+    "description": "Third button on the download screen, never the primary one. Saves the log as a JSON file with nothing masked: cookie values and full URLs including query strings/parameters. 'Sensitive information' names both at once; the line under the button lists them. The only way either reaches a file."
   },
   "exportSaveUnmaskedHint": {
-    "message": "Adds cookie values, Cookie and Authorization header values, and full addresses including query parameters. Anyone with these values can sign in as you, so keep the file private.",
-    "description": "Line under the 'Save log with sensitive information (JSON)' button, always visible. Must name exactly what the file adds and say that the file is sensitive. 'Cookie' and 'Authorization' are the names of HTTP request headers; keep them as they are. 'Addresses' are the web addresses (URLs) of requests."
+    "message": "Adds cookie values and full URLs including query strings/parameters. Anyone with this file can sign in as you, so keep it private.",
+    "description": "Line under the 'Save log with sensitive information (JSON)' button, always visible. Must name exactly what the file adds and say that the file is sensitive. 'URLs' are the web addresses of requests; 'query strings/parameters' are the part of a URL after the question mark."
   },
   "reportCancel": {
     "message": "Cancel",
@@ -2521,7 +2521,7 @@
     "description": "Replaces the copy button's label briefly after a successful copy, so the person knows the step is done."
   },
   "reportStep1": {
-    "message": "Optionally, you can include the findings in the issue: click $LINK$ to copy them to your clipboard, then paste them at the bottom of the issue. This will share the page's address and request URLs without their query strings (a tag container's id is kept), domains, cookie names and attributes (no cookie values), the privacy strings the page set, and your browser version.",
+    "message": "Optionally, you can include the findings in the issue: click $LINK$ to copy them to your clipboard, then paste them at the bottom of the issue. This will share the page's URL and request URLs without their query strings/parameters (a tag container's id is kept), domains, cookie names and attributes (no cookie values), the privacy strings the page set, and your browser version.",
     "description": "Follows reportIntroFinding in the same paragraph, above the buttons. $LINK$ is a link whose text is reportStep1Link; pressing it copies the findings. Says the findings are optional and lists what they share, which is everything the masked record keeps. A tag container's id is the one part of a query string that is shared, and must stay in the list. 'Privacy strings' names the popup section.",
     "placeholders": {
       "link": {

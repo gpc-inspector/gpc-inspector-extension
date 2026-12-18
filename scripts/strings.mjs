@@ -422,7 +422,7 @@ const SURFACES = [
   },
   {
     title: "Feedback",
-    note: "Three report paths and the export. The finding path carries page data, always masked; the bug and feature paths carry none, and the copy has to make that legible. The export keeps the same record on the reader's device as three files, each with its own button and a line under it saying what it holds. Only the third, never the primary button, holds cookie values, Cookie and Authorization header values and query strings.",
+    note: "Three report paths and the export. The finding path carries page data, always masked; the bug and feature paths carry none, and the copy has to make that legible. The export keeps the same record on the reader's device as three files, each with its own button and a line under it saying what it holds. Only the third, never the primary button, holds cookie values and query strings/parameters.",
     keys: [
       "reportTitleFinding", "reportTitleBug", "reportTitleFeature",
       "reportIntroFinding", "reportIntroBug", "reportIntroFeature", "reportIncludes",
@@ -601,9 +601,9 @@ const DESCRIPTIONS = {
   exportSaveSummary: "Button on the download screen. Saves what the Overview shows as a Markdown file, for pasting into a ticket. Names the content first and the format second.",
   exportSaveSummaryHint: "Line under the 'Save summary (Markdown)' button, always visible. Says what the summary holds and that it has no cookie values.",
   exportSave: "Button on the download screen. Saves the log, without cookie values, as a JSON file. Names the content first and the format second: the files hold different things.",
-  exportSaveHint: "Line under the 'Save log (JSON)' button, always visible. Says what the log holds and what it leaves out. 'Addresses' are the web addresses (URLs) of requests.",
-  exportSaveUnmasked: "Third button on the download screen, never the primary one. Saves the log as a JSON file with nothing masked: cookie values, Cookie and Authorization header values, and full addresses with their query parameters. 'Sensitive information' names all of them at once; the line under the button lists them. The only way any of them reaches a file.",
-  exportSaveUnmaskedHint: "Line under the 'Save log with sensitive information (JSON)' button, always visible. Must name exactly what the file adds and say that the file is sensitive. 'Cookie' and 'Authorization' are the names of HTTP request headers; keep them as they are. 'Addresses' are the web addresses (URLs) of requests.",
+  exportSaveHint: "Line under the 'Save log (JSON)' button, always visible. Says what the log holds and what it leaves out. 'URLs' are the web addresses of requests; 'query strings/parameters' are the part of a URL after the question mark.",
+  exportSaveUnmasked: "Third button on the download screen, never the primary one. Saves the log as a JSON file with nothing masked: cookie values and full URLs including query strings/parameters. 'Sensitive information' names both at once; the line under the button lists them. The only way either reaches a file.",
+  exportSaveUnmaskedHint: "Line under the 'Save log with sensitive information (JSON)' button, always visible. Must name exactly what the file adds and say that the file is sensitive. 'URLs' are the web addresses of requests; 'query strings/parameters' are the part of a URL after the question mark.",
 };
 
 const raw = await readFile(MESSAGES, "utf8");

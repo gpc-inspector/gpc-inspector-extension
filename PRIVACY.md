@@ -2,7 +2,7 @@
 
 GPC Inspector is a browser extension that shows what a site did with your Global Privacy
 Control (GPC) signal. This page says what it reads, where that stays, and what can leave
-your device. It covers version 1.2.0 and was last changed on 2026-12-01.
+your device. It covers version 1.2.0 and was last changed on 2026-12-17.
 
 ## In short
 
@@ -15,7 +15,7 @@ file said is kept no longer than the browser is open.
 
 To show what a page did with the signal, the extension reads, on each page you visit:
 
-- **The addresses of the page and of the requests it makes, and their headers**, including
+- **The URLs of the page and of the requests it makes, and their headers**, including
   `Sec-GPC` and `Set-Cookie`, so it can show whether each request carried the signal and
   which cookies its response set. A store listing's data disclosure calls this "Web history"
   and "User activity".
@@ -65,21 +65,21 @@ with the signal.
 
 - **Download findings** saves files on your device: a summary (Markdown) and a log (JSON),
   neither with cookie values. A third, separate button, "Save log with sensitive
-  information (JSON)", saves the log with cookie values, `Cookie` and `Authorization`
-  header values, and full addresses with their query strings. Where you keep or send those
-  files is up to you.
+  information (JSON)", saves the log with cookie values and full URLs including query
+  strings/parameters. Anyone with this file can sign in as you, so keep it private. Where
+  you keep or send those files is up to you.
 - **Copy** on the Requests tab puts the rows it shows on your clipboard as text: each
-  request's status, type and who it went to, its address without the query string or
+  request's status, type and who it went to, its URL without the query string/parameters or
   fragment (a tag manager's container id is kept), and the names of the cookies it set,
   never their values. It reaches anyone only if you paste it somewhere.
 - **Finding looks wrong** shows what a report includes, then opens a new-issue page on the
-  project's public GitHub issue tracker. The address of that page carries the site's domain,
+  project's public GitHub issue tracker. The URL of that page carries the site's domain,
   a summary of what was observed, and your browser, operating system and list versions. If
-  you choose to copy the log, it goes to your clipboard with cookie values, query strings
-  and `Cookie` and `Authorization` header values masked, and reaches GitHub only if
-  you paste it into the issue and submit it. **Report a bug** and **Suggest a feature** carry
-  nothing about the pages you visit. GitHub's own privacy statement covers what you submit
-  there.
+  you choose to copy the log, it goes to your clipboard with cookie values and query
+  strings/parameters masked, and reaches GitHub only if you paste it into the issue and
+  submit it.
+  **Report a bug** and **Suggest a feature** carry nothing about the pages you visit.
+  GitHub's own privacy statement covers what you submit there.
 
 ## What it never does
 

@@ -503,7 +503,7 @@ Two rules apply to all of it (CONTRIBUTING.md, Rule 1):
 | `detailRedirectNoCookies` | this response was a redirect |  |
 | `detailNoResponse` | no response observed |  |
 | `detailSignalAbsent` | not sent on this request |  |
-| `detailKeptAddress` | Only this part of the address was kept while the extension was idle. Its query and headers were not kept. |  |
+| `detailKeptAddress` | Only this part of the URL was kept while the extension was idle. Its query string/parameters and headers were not kept. |  |
 | `detailFirstParty` | first party |  |
 | `detailThirdParty` | third party |  |
 | `groupFirstParty` | First party |  |
@@ -571,7 +571,7 @@ Two rules apply to all of it (CONTRIBUTING.md, Rule 1):
 
 ## Feedback
 
-*Three report paths and the export. The finding path carries page data, always masked; the bug and feature paths carry none, and the copy has to make that legible. The export keeps the same record on the reader's device as three files, each with its own button and a line under it saying what it holds. Only the third, never the primary button, holds cookie values, Cookie and Authorization header values and query strings.*
+*Three report paths and the export. The finding path carries page data, always masked; the bug and feature paths carry none, and the copy has to make that legible. The export keeps the same record on the reader's device as three files, each with its own button and a line under it saying what it holds. Only the third, never the primary button, holds cookie values and query strings/parameters.*
 
 | key | string | notes |
 | --- | --- | --- |
@@ -590,9 +590,9 @@ Two rules apply to all of it (CONTRIBUTING.md, Rule 1):
 | `exportSaveSummary` | Save summary (Markdown) |  |
 | `exportSaveSummaryHint` | What the Overview shows. No cookie values. |  |
 | `exportSave` | Save log (JSON) |  |
-| `exportSaveHint` | Every request, cookie names and attributes, addresses without query strings (a tag container's id is kept). No cookie values. |  |
+| `exportSaveHint` | Every request, cookie names and attributes, URLs without query strings/parameters (a tag container's id is kept). No cookie values. |  |
 | `exportSaveUnmasked` | Save log with sensitive information (JSON) |  |
-| `exportSaveUnmaskedHint` | Adds cookie values, Cookie and Authorization header values, and full addresses including query parameters. Anyone with these values can sign in as you, so keep the file private. |  |
+| `exportSaveUnmaskedHint` | Adds cookie values and full URLs including query strings/parameters. Anyone with this file can sign in as you, so keep it private. |  |
 | `summaryTitle` | GPC Inspector findings for $SITE$ | placeholders: site |
 | `summaryNoSite` | this page |  |
 | `summaryCount` | Cookies |  |
@@ -608,7 +608,7 @@ Two rules apply to all of it (CONTRIBUTING.md, Rule 1):
 | `summaryConfirmationChecking` | GPC confirmation: still checking when this file was saved |  |
 | `summaryConfirmationOff` | GPC confirmation: not checked, turned off in Settings |  |
 | `summaryLabelWithTag` | $LABEL$ ($TAG$) | placeholders: label, tag |
-| `reportStep1` | Optionally, you can include the findings in the issue: click $LINK$ to copy them to your clipboard, then paste them at the bottom of the issue. This will share the page's address and request URLs without their query strings (a tag container's id is kept), domains, cookie names and attributes (no cookie values), the privacy strings the page set, and your browser version. | placeholders: link |
+| `reportStep1` | Optionally, you can include the findings in the issue: click $LINK$ to copy them to your clipboard, then paste them at the bottom of the issue. This will share the page's URL and request URLs without their query strings/parameters (a tag container's id is kept), domains, cookie names and attributes (no cookie values), the privacy strings the page set, and your browser version. | placeholders: link |
 | `reportStep1Link` | here |  |
 | `reportStep3` | The copied findings cover $KEPT$ of $TOTAL$ requests, because GitHub limits an issue to 65,536 characters. To include all of them, save this file and drag it into the issue. | placeholders: kept, total |
 | `reportStep3Scripts` | The copied findings leave out part of the record of how scripts were loaded, because GitHub limits an issue to 65,536 characters. To include all of it, save this file and drag it into the issue. |  |

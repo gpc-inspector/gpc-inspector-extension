@@ -2,9 +2,9 @@
 /**
  * The download screen: three files from one capture, as pure decisions.
  *
- * Cookie values, `Cookie` and `Authorization` header values and query strings reach a
- * file only when the reader chose the button that says so. Nothing here reads a setting or
- * anything left from an earlier opening: each file is decided by the button pressed.
+ * Cookie values and query strings/parameters reach a file only when the reader chose the
+ * button that says so. Nothing here reads a setting or anything left from an earlier
+ * opening: each file is decided by the button pressed.
  *
  * Kept away from chrome.* and the DOM, where it can be tested. popup.ts draws the buttons
  * and hands the file to the browser.

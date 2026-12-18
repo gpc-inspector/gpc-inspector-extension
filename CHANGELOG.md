@@ -13,6 +13,10 @@ and its GitHub release carries the same notes.
   store, as it already did not from the Chrome Web Store. The popup shows a store's pages as
   ones it cannot inspect, so a reading there is never shown.
   ([#90](https://github.com/gpc-inspector/gpc-inspector-extension/pull/90))
+- The Download findings screen, the finding report and a request kept while the extension
+  was idle say "URL" and "query string/parameters" in place of "address", "query" and
+  "query string". PRIVACY.md uses the same terms.
+  ([#102](https://github.com/gpc-inspector/gpc-inspector-extension/pull/102))
 
 ### Fixed
 
@@ -27,6 +31,11 @@ and its GitHub release carries the same notes.
   from the masked record and shows `[redacted]` in its place; and every cookie value after
   the first in a `Set-Cookie` header that holds one cookie to a line.
   ([#99](https://github.com/gpc-inspector/gpc-inspector-extension/pull/99))
+- The line under "Save log with sensitive information (JSON)" no longer says the file adds
+  `Cookie` and `Authorization` header values, which no capture keeps. It says the file adds
+  cookie values and full URLs including query strings/parameters, and that anyone with the
+  file can sign in as you. PRIVACY.md and docs/LIMITATIONS.md are corrected the same way.
+  ([#102](https://github.com/gpc-inspector/gpc-inspector-extension/pull/102))
 
 ## 1.2.0 (2026-11-11)
 
