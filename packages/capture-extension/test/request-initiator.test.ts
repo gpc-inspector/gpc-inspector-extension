@@ -16,6 +16,7 @@ const stackOf = (...urls: string[]): string => ["Error", ...urls.map(frame)].joi
 
 function harness(stack: () => string | undefined = () => stackOf(GTM_A)) {
   const calls: string[] = [];
+  const opened: unknown[][] = [];
   let imageSrc = "";
   class HTMLImageElement {}
   Object.defineProperty(HTMLImageElement.prototype, "src", {
@@ -30,8 +31,10 @@ function harness(stack: () => string | undefined = () => stackOf(GTM_A)) {
     },
   });
   class XMLHttpRequest {
-    open(_m: string, _u: string): string {
+    open(method: string, _u: string): string {
       calls.push("open");
+      opened.push([this, ...arguments]);
+      if (method.includes(" ")) throw new SyntaxError("not a method");
       return "opened";
     }
   }
@@ -61,7 +64,7 @@ function harness(stack: () => string | undefined = () => stackOf(GTM_A)) {
     { initialUrl: PAGE, frameOrigin: "https://www.example.com", topFrame: true, captureStack: stack, now: () => 7 },
     { onRequest: (r) => requests.push(r), onCoverage: (c) => coverages.push(c) },
   );
-  return { observer, requests, coverages, calls, win, HTMLImageElement, XMLHttpRequest, Navigator };
+  return { observer, requests, coverages, calls, opened, win, HTMLImageElement, XMLHttpRequest, Navigator };
 }
 
 describe("installRequestInitiatorObserver", () => {
@@ -82,6 +85,28 @@ describe("installRequestInitiatorObserver", () => {
       ["beacon", "https://b.example/beacon", "sendBeacon"],
     ]);
     for (const r of h.requests) expect(r.loader.containerUrls).toEqual([GTM_A]);
+  });
+
+  it("leaves XMLHttpRequest.open reading as the browser's own method", () => {
+    // A page script can ask whether a method was replaced before it trusts what goes
+    // through it. The browser's own open has this name, two required arguments and native
+    // source text, and is not a constructor.
+    const native = Object.getOwnPropertyDescriptor({ open(_m: string, _u: string) {} }, "open")!.value as () => void;
+    const h = harness();
+    const open = h.XMLHttpRequest.prototype.open as unknown as { new (): unknown; name: string; length: number };
+    expect(open.name).toBe("open");
+    expect(open.length).toBe(2);
+    expect(Function.prototype.toString.call(open)).toContain("[native code]");
+    expect(Object.getOwnPropertyNames(open).sort()).toEqual(Object.getOwnPropertyNames(native).sort());
+    expect(() => new open()).toThrow(TypeError);
+  });
+
+  it("hands XMLHttpRequest.open the page's own object and every argument, and its exception back", () => {
+    const h = harness();
+    const xhr = new h.XMLHttpRequest();
+    (xhr.open as (...a: unknown[]) => unknown)("GET", "https://api.example/x", false, "user");
+    expect(h.opened).toEqual([[xhr, "GET", "https://api.example/x", false, "user"]]);
+    expect(() => xhr.open("BAD METHOD", "https://api.example/y")).toThrow(SyntaxError);
   });
 
   it("takes a Request or URL object's url for fetch, and ignores data: and empty", () => {
