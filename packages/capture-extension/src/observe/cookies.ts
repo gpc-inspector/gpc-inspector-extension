@@ -15,6 +15,7 @@
  */
 
 import type { CookieRecord, SameSite, CaptureMethod } from "@gpc-inspector/schema";
+import { cookieExpiryAt } from "./cookie-expiry.js";
 
 /** Parse one Set-Cookie header value. Returns null only when there is no name at all. */
 export function parseSetCookie(
@@ -36,13 +37,12 @@ export function parseSetCookie(
 
   let domain = fallbackDomain;
   let path = "/";
-  let expiresMs: number | "session" | null = "session";
+  let maxAge: string | undefined;
+  let expires: string | undefined;
   let sameSite: SameSite = "unspecified";
   let httpOnly = false;
   let secure = false;
   let partitioned = false;
-
-  let sawMaxAge = false;
 
   for (let i = 1; i < parts.length; i++) {
     const attr = parts[i];
@@ -59,21 +59,12 @@ export function parseSetCookie(
       case "path":
         if (av) path = av;
         break;
-      case "max-age": {
-        // Max-Age wins over Expires per RFC 6265.
-        const seconds = Number.parseInt(av, 10);
-        if (Number.isFinite(seconds)) {
-          expiresMs = seconds <= 0 ? 0 : Date.now() + seconds * 1000;
-          sawMaxAge = true;
-        }
+      case "max-age":
+        maxAge = av;
         break;
-      }
-      case "expires": {
-        if (sawMaxAge) break;
-        const t = Date.parse(av);
-        if (Number.isFinite(t)) expiresMs = t;
+      case "expires":
+        expires = av;
         break;
-      }
       case "samesite": {
         const v = av.toLowerCase();
         sameSite =
@@ -94,6 +85,7 @@ export function parseSetCookie(
     }
   }
 
+  const expiresMs = cookieExpiryAt(maxAge, expires, Date.now());
   return { name, value, domain, path, expiresMs, sameSite, httpOnly, secure, partitioned, via };
 }
 

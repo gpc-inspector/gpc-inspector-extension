@@ -49,6 +49,7 @@ packages/capture-extension/src/index.ts
 packages/capture-extension/src/observe/chrome-ui.ts
 packages/capture-extension/src/observe/consent-api.ts
 packages/capture-extension/src/observe/consent-data.ts
+packages/capture-extension/src/observe/cookie-expiry.ts
 packages/capture-extension/src/observe/cookies.ts
 packages/capture-extension/src/observe/js-cookies.ts
 packages/capture-extension/src/observe/late-confirmation.ts
@@ -78,6 +79,7 @@ packages/capture-extension/test/consent-relay.test.ts
 packages/capture-extension/test/consent.test.ts
 packages/capture-extension/test/container-rows.test.ts
 packages/capture-extension/test/cookie-events.test.ts
+packages/capture-extension/test/cookie-expiry.test.ts
 packages/capture-extension/test/corpus-replay.test.ts
 packages/capture-extension/test/document-origin.test.ts
 packages/capture-extension/test/documents.test.ts

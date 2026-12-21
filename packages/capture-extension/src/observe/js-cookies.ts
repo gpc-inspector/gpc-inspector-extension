@@ -58,6 +58,7 @@
  * throws.
  */
 
+import { cookieExpiryAt } from "./cookie-expiry.js";
 import { attributeCaller, leadingRun, parseStack, SKIP_INLINE_FRAMES, type AttributedCaller } from "./consent-api.js";
 
 /**
@@ -332,22 +333,13 @@ export function parseDocumentCookie(
   return { name, value, attrs };
 }
 
-/**
- * When a write's cookie expires, from its attributes: Max-Age where it is given, else
- * Expires, else the session. Max-Age of zero or less is recorded as 0, a removal.
- */
+/** When a write's cookie expires, from its attributes. One given without a value is ignored. */
 function expiresMsOf(attrs: Record<string, string | true>, now: number): number | "session" {
-  const maxAge = attrs["max-age"];
-  if (typeof maxAge === "string") {
-    const seconds = Number.parseInt(maxAge, 10);
-    if (!Number.isFinite(seconds)) return "session";
-    return seconds <= 0 ? 0 : now + seconds * 1000;
-  }
-  if (typeof attrs["expires"] === "string") {
-    const t = Date.parse(attrs["expires"]);
-    if (Number.isFinite(t)) return t;
-  }
-  return "session";
+  const given = (name: string): string | undefined => {
+    const v = attrs[name];
+    return typeof v === "string" ? v : undefined;
+  };
+  return cookieExpiryAt(given("max-age"), given("expires"), now);
 }
 
 /** An assignment can only be a removal when it names one of the attributes that expire it. */
