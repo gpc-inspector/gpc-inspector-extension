@@ -360,7 +360,11 @@ from them:
   there (see "A cookie that is removed again still counts"). Once a cookie is found in the
   jar on a page, later writes of it are not checked again.
 - **A deletion.** A cookie record whose expiry is at or before the moment it was written
-  (`max-age=0` included) removes a cookie. It is kept as evidence and never counted.
+  (`max-age=0` included) removes a cookie. It is kept as evidence and never counted. The
+  expiry is read by the browser's own rules (RFC 6265): a value it finds no date in, such as
+  `expires=0`, is ignored, so that cookie lasts for the session and is counted. Until 1.2.1
+  such a value could be read as a date in the past, and a cookie the browser kept was taken
+  for a deletion.
 - **A write test.** A cookie a script writes through `document.cookie` and removes again
   in the same task was a test of whether writing works (`cto_tld_test`,
   `criteo_write_test`, `lotame_domain_check`, `__cheq_tld_<time>`). A task is one turn of
@@ -1147,14 +1151,27 @@ inserted into the document but will be ignored" is a page building a `speculatio
 script through `innerHTML` and appending it. Both were reproduced with the built bundle,
 and both appear, worded identically, with the wrappers absent. Only the attribution changes.
 
-**What it affects.** Nothing the extension records. The page behaves as it would without
-us, and the wrappers swallow their own failures, never the page's. What changes is
-appearance: the Errors panel on chrome://extensions fills with the page's messages, which a
-reviewer or a user can take for faults in the extension. There is no way to keep a wrapper
-off the stack while it wraps, so the choice is to carry this note, or to register the
-observer for the top frame only and give up provenance inside ad frames. Turning the setting
-off removes the wrappers and the attribution with them. Each wrapper's hand-off line carries a
+**What it affects.** Nothing the extension records. The wrappers pass every call on as the
+page made it, and swallow their own failures, never the page's. What changes for almost
+every page is appearance: the Errors panel on chrome://extensions fills with the page's
+messages, which a reviewer or a user can take for faults in the extension. There is no way
+to keep a wrapper off the stack while it wraps, so the choice is to carry this note, or to
+register the observer for the top frame only and give up provenance inside ad frames.
+Turning the setting off removes the wrappers and the attribution with them.
+
+**A page can tell that a method was replaced.** Some monitoring scripts check whether a
+method is still the browser's own, and treat a request differently when it is not. Until
+1.2.1 the wrapper on `XMLHttpRequest.prototype.open` was a plain function, and a page with
+such a script could stay loading: the script added a header to another tool's request, the
+browser refused that request, and the tool, left without its settings, stopped the page's
+scripts. That wrapper is now a `Proxy`, which keeps the method's name and length and still
+reads as native code. The other wrappers are plain functions, and a script that checks them
+can still tell. If a page loads only with the extension off, turn off "Observe how scripts
+are loaded" and reload it.
+
+**The note in the wrappers.** Each wrapper's hand-off line carries a
 `/*! GPC Inspector ... */` note saying exactly this, kept in the built file so that a reader
 who expands the entry in chrome://extensions sees the cause and the setting without opening
-the repository. One footnote for whoever reads the panel: Chrome keeps its entries until "Clear all" and shows the source of the file now on
-disk, so after a rebuild the line it displays may belong to a different build.
+the repository. One footnote for whoever reads the panel: Chrome keeps its entries until
+"Clear all" and shows the source of the file now on disk, so after a rebuild the line it
+displays may belong to a different build.

@@ -74,7 +74,7 @@ long for an issue are pasted as an excerpt: it says `"excerpt": true` and has no
 so there is nothing in it to verify, and that is not a sign of tampering. Verify the attached
 file instead, and check that its `bundleHash` is the one in the excerpt's `excerptOf`. A log
 saved later from "Download findings" has the same `scanId` and a different hash, because it
-records when it was made. A paste from version 1.2.1 or earlier has no such mark: cut to fit,
+records when it was made. A paste from version 1.2.0 or earlier has no such mark: cut to fit,
 it still carries the whole log's `bundleHash` and fails the check.
 
 ### From report to fix

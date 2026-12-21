@@ -7,16 +7,7 @@ and its GitHub release carries the same notes.
 
 ## Unreleased
 
-### Fixed
-
-- Findings copied for a "Finding looks wrong" report and cut to fit GitHub's limit now say
-  they are an excerpt. They kept the `bundleHash` of the whole log, which a part of it can
-  never match, so checking the paste made it look altered. An excerpt has `"excerpt": true`
-  and no `bundleHash`, and `excerptOf` names the hash and scan of the file it came from.
-  Findings that fit are still copied whole, and saved files do not change.
-  ([#106](https://github.com/gpc-inspector/gpc-inspector-extension/pull/106))
-
-## 1.2.1 (2026-12-18)
+## 1.2.1 (2026-12-21)
 
 ### Changed
 
@@ -31,6 +22,16 @@ and its GitHub release carries the same notes.
 
 ### Fixed
 
+- A cookie written with an expiry the browser ignores, such as `expires=0`, is now counted.
+  The browser keeps such a cookie for the session, and the extension read the value as a
+  date in the past and took the write for a deletion. Cookie dates and `Max-Age` are now read
+  by the browser's own rules, in `Set-Cookie` headers and in scripts' writes, so some pages
+  show more cookies than before.
+  ([#107](https://github.com/gpc-inspector/gpc-inspector-extension/pull/107))
+- A page whose monitoring script checks whether `XMLHttpRequest` was replaced could stay
+  loading for as long as the extension was on. The extension's wrapper around
+  `XMLHttpRequest.open` now reads as the browser's own method.
+  ([#107](https://github.com/gpc-inspector/gpc-inspector-extension/pull/107))
 - The line under each button on the Download findings screen, which says what its file
   holds, is drawn in the secondary text color. It measured 2.87:1 against its background in
   light mode and 3.40:1 in dark, below the 4.5:1 WCAG asks of text, and now measures 5.43:1
@@ -47,6 +48,12 @@ and its GitHub release carries the same notes.
   cookie values and full URLs including query strings/parameters, and that anyone with the
   file can sign in as you. PRIVACY.md and docs/LIMITATIONS.md are corrected the same way.
   ([#102](https://github.com/gpc-inspector/gpc-inspector-extension/pull/102))
+- Findings copied for a "Finding looks wrong" report and cut to fit GitHub's limit now say
+  they are an excerpt. They kept the `bundleHash` of the whole log, which a part of it can
+  never match, so checking the paste made it look altered. An excerpt has `"excerpt": true`
+  and no `bundleHash`, and `excerptOf` names the hash and scan of the file it came from.
+  Findings that fit are still copied whole, and saved files do not change.
+  ([#106](https://github.com/gpc-inspector/gpc-inspector-extension/pull/106))
 
 ## 1.2.0 (2026-11-11)
 
