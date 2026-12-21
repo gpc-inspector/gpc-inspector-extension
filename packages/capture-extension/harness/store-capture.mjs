@@ -34,9 +34,12 @@ await mkdir(out, { recursive: true });
 
 // Headless Chrome names itself "HeadlessChrome" in its user agent, and the Download findings
 // screen prints the user agent. The frames show the browser a reader has.
-const major = spawnSync(chrome, ["--version"], { encoding: "utf8" }).stdout.match(/(\d+)\./)?.[1];
+const version = spawnSync(chrome, ["--version"], { encoding: "utf8" }).stdout;
+const major = version.match(/(\d+)\./)?.[1];
 if (!major) throw new Error(`could not read the version of ${chrome}`);
-const userAgent = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+// Edge's user agent is Chrome's with a token of its own at the end.
+const edge = version.startsWith("Microsoft Edge") ? ` Edg/${major}.0.0.0` : "";
+const userAgent = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36${edge}`;
 
 /** Width and height from a PNG's IHDR chunk. */
 async function pngSize(path) {
