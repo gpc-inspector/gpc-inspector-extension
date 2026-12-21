@@ -21,6 +21,8 @@ const allSites = params.get("access") !== "limited";
 const incognito = params.get("incognito") === "1";
 
 const messages = await fetch("./messages.json").then((r) => r.json());
+// The extension's own manifest, so a screen that prints the version prints the real one.
+const manifest = await fetch("./manifest.json").then((r) => r.json());
 
 function getMessage(key, subs) {
   const entry = messages[key];
@@ -63,7 +65,7 @@ const activated = [];
 globalThis.chrome = {
   i18n: { getMessage },
   runtime: {
-    getManifest: () => ({ version: "1.0.0" }),
+    getManifest: () => manifest,
     async sendMessage(msg) {
       if (workerDown) throw new Error("worker unreachable");
       if (msg.type === "get-signal-status") {

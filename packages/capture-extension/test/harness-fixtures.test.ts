@@ -14,7 +14,7 @@ import {
 } from "@gpc-inspector/engine";
 import type { ObservationSet } from "@gpc-inspector/schema";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -461,6 +461,14 @@ describe("store screenshots", () => {
   it("lists six shots, five of them for the Chrome Web Store", () => {
     expect(SHOTS.map((s) => s.name)).toEqual(["shot-honored", "shot-read-gpc", "shot-privacy-strings", "shot-side-panel", "shot-download", "shot-brave"]);
     expect(SHOTS.filter((s) => s.chromeStore)).toHaveLength(5);
+  });
+
+  // The Download findings frame prints the version. The stub runs only in a browser, so its
+  // source is read: it hands the popup the extension's manifest, not a version of its own.
+  it("print the extension's own version", () => {
+    const stub = readFileSync(new URL("../harness/chrome-stub.mjs", import.meta.url), "utf8");
+    expect(stub).toContain("getManifest: () => manifest,");
+    expect(stub).not.toMatch(/version: "\d/);
   });
 
   it("the fictional vendors are all on the reserved .example TLD, so none can shadow a real domain", () => {

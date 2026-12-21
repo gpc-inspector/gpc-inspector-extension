@@ -58,6 +58,7 @@ await build({
 
 await cp(join(pkg, "public/popup.css"), join(out, "popup.css"));
 await cp(join(pkg, "public/_locales/en/messages.json"), join(out, "messages.json"));
+await cp(join(pkg, "public/manifest.json"), join(out, "manifest.json"));
 await cp(join(here, "chrome-stub.mjs"), join(out, "chrome-stub.mjs"));
 // The store frames (store.html), which draw the toolbar icon beside the popup.
 await cp(join(here, "store.html"), join(out, "store.html"));
