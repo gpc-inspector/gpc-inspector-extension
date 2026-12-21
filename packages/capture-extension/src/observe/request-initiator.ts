@@ -198,6 +198,8 @@ export function installRequestInitiatorObserver(
   }
 
   let installed = 0;
+  // Held from before the page runs, since a page can replace it.
+  const callOriginal = Reflect.apply;
 
   // --- HTMLImageElement.prototype.src: an accessor, wrapped like document.cookie ---
   const imageProto = win.HTMLImageElement?.prototype as unknown as object | undefined;
@@ -272,23 +274,28 @@ export function installRequestInitiatorObserver(
   }
 
   // --- XMLHttpRequest.prototype.open ---
+  // A Proxy and not a function of ours: a page's own monitoring script may ask whether this
+  // is still the browser's method, by its name, its length or its source text, and treat a
+  // request differently when it is not. Asked of the Proxy, each still answers as native.
+  // What can still tell is in docs/LIMITATIONS.md, "What Chrome reports about us".
   const xhrProto = win.XMLHttpRequest?.prototype as unknown as Record<string, unknown> | undefined;
   if (xhrProto && typeof xhrProto["open"] === "function") {
-    const orig = xhrProto["open"] as (...a: unknown[]) => unknown;
-    const wrapper = function (this: unknown, ...args: unknown[]): unknown {
-      guarded(() => {
-        const url = absolute(args[1], baseUrl());
-        if (url !== null) record(url, "xhr", "open");
-      });
-      return orig.apply(this, args);
-      /*! GPC Inspector: if chrome://extensions lists a page error with this line as its stack
-       *  frame, the source of the error is from the page rather than the extension. This wrapper
-       *  records who made a request then hands the call back to the browser which logs errors such
-       *  as CSP refusals against the nearest script frame (which is this one!). To stop the
-       *  extension from displaying the errors, the feature that attributes a script to a GPC call
-       *  must be disabled. Open the extension settings and turn off "Observe how scripts are
-       *  loaded". */
-    };
+    const wrapper = new Proxy(xhrProto["open"] as (...a: unknown[]) => unknown, {
+      apply(orig, self: unknown, args: unknown[]): unknown {
+        guarded(() => {
+          const url = absolute(args[1], baseUrl());
+          if (url !== null) record(url, "xhr", "open");
+        });
+        return callOriginal(orig, self, args);
+        /*! GPC Inspector: if chrome://extensions lists a page error with this line as its stack
+         *  frame, the source of the error is from the page rather than the extension. This wrapper
+         *  records who made a request then hands the call back to the browser which logs errors such
+         *  as CSP refusals against the nearest script frame (which is this one!). To stop the
+         *  extension from displaying the errors, the feature that attributes a script to a GPC call
+         *  must be disabled. Open the extension settings and turn off "Observe how scripts are
+         *  loaded". */
+      },
+    });
     try {
       Object.defineProperty(xhrProto, "open", { value: wrapper, configurable: true, writable: true });
       installed++;
